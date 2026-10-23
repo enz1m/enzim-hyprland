@@ -361,7 +361,7 @@ CWLDataDeviceResource::CWLDataDeviceResource(SP<CWlDataDevice> resource_) : m_re
             g_pXWayland->m_wm->cancelXDrag();
         }
 #endif
-        auto source = CWLDataSourceResource::fromResource(sourceR);
+        auto source = sourceR ? CWLDataSourceResource::fromResource(sourceR) : SP<CWLDataSourceResource>{};
         if (!source) {
             LOG(Log::ERR, "No source in drag");
             return;
