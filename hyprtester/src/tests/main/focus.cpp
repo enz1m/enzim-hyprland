@@ -141,3 +141,27 @@ TEST_CASE(crossMonitorEmptyWorkspaceUnfocusesWindow) {
 
     ASSERT(getFromSocket("/activewindow"), "Invalid");
 }
+
+TEST_CASE(firstClickUnderStationaryPointerRaisesNewWindow) {
+    CScopeGuard cleanup = {[] {
+        Tests::killAllWindows();
+        getFromSocket("/reload");
+    }};
+    OK(getFromSocket("/eval hl.config({ input = { follow_mouse = 2 }, animations = { enabled = false } })"));
+    OK(getFromSocket("/eval hl.window_rule({ match = { class = '^stationary_pointer_' }, float = true, center = true, size = '640 480' })"));
+    SPAWN_KITTY("stationary_pointer_parent");
+    OK(getFromSocket("/dispatch hl.dsp.cursor.move({ x = 960, y = 540 })"));
+    Tests::sync();
+
+    SPAWN_KITTY("stationary_pointer_child");
+    ASSERT_CONTAINS(getFromSocket("/activewindow"), "class: stationary_pointer_child");
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 1)"));
+    OK(getFromSocket("/eval hl.plugin.test.click(272, 0)"));
+
+    const auto clients = getFromSocket("/clients");
+    const auto parent  = clients.find("class: stationary_pointer_parent");
+    const auto child   = clients.find("class: stationary_pointer_child");
+    ASSERT_NOT(parent, std::string::npos);
+    ASSERT_NOT(child, std::string::npos);
+    EXPECT(parent < child, true);
+}

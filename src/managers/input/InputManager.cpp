@@ -981,8 +981,10 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
             if (*PFOLLOWMOUSE == 3) // don't refocus on full loose
                 break;
 
-            if ((g_pSeatManager->m_mouse.expired() || !isConstrained()) /* No constraints */
-                && (w && Desktop::focusState()->window() != w) /* window should change */) {
+            const auto pointerSurface = Desktop::View::CWLSurface::fromResource(g_pSeatManager->m_state.pointerFocus.lock());
+            const auto pointerView    = pointerSurface ? pointerSurface->view() : nullptr;
+            // A new or moved window can cover the pointer while keyboard focus already belongs to it.
+            if ((g_pSeatManager->m_mouse.expired() || !isConstrained()) && w && (Desktop::focusState()->window() != w || Desktop::View::CWindow::fromView(pointerView) != w)) {
                 // a bit hacky
                 // if we only pressed one button, allow us to refocus. m_lCurrentlyHeldButtons.size() > 0 will stick the focus
                 if (m_currentlyHeldButtons.size() == 1) {

@@ -80,7 +80,10 @@ void CDefaultFloatingAlgorithm::newTarget(SP<ITarget> target) {
         }
 
         if (WINDOW->m_ruleApplicator->static_.center.value_or(false)) {
-            const auto POS   = WORK_AREA.middle() - windowGeometry.size() / 2.f;
+            const auto PARENT = WINDOW->backend().traits().modal ? WINDOW->backend().parent() : nullptr;
+            const auto CENTER =
+                PARENT && PARENT->m_workspace == WINDOW->m_workspace ? PARENT->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL).middle() : WORK_AREA.middle();
+            const auto POS   = CENTER - windowGeometry.size() / 2.F;
             windowGeometry.x = POS.x;
             windowGeometry.y = POS.y;
             posOverridden    = true;

@@ -57,23 +57,6 @@ void CWindowState::moveToZ(PHLWINDOW w, bool top) {
     w->updateFullscreenInputState();
     *w->presentation().alpha(View::WINDOW_ALPHA_FULLSCREEN) = w->isBlockedByFullscreen() ? 0.F : 1.F;
 
-    // Windows raised over a fullscreen or maximized window are drawn above it regardless of stacking order,
-    // so raising the fullscreen window itself must send them back under it.
-    if (top && w->m_workspace && Fullscreen::controller()->getFullscreenWindow(w->m_workspace, true) == w) {
-        for (auto const& other : m_windows) {
-            if (other == w || other->m_workspace != w->m_workspace || !other->fullscreenPolicy().allowedOverFullscreen())
-                continue;
-
-            other->fullscreenPolicy().setAllowedOverFullscreen(false);
-            other->updateFullscreenInputState();
-            *other->presentation().alpha(View::WINDOW_ALPHA_FULLSCREEN) = other->isBlockedByFullscreen() ? 0.F : 1.F;
-            g_pHyprRenderer->damageWindow(other);
-        }
-    }
-
-    if (w == (top ? m_windows.back() : m_windows.front()))
-        return;
-
     auto moveSingleToZ = [&](PHLWINDOW pw) -> void {
         if (top)
             moveToTop(pw);
@@ -84,30 +67,36 @@ void CWindowState::moveToZ(PHLWINDOW w, bool top) {
             g_pHyprRenderer->damageMonitor(pw->m_monitor.lock());
     };
 
-    if (!w->backend().isX11()) {
-        moveSingleToZ(w);
-        return;
-    }
-
-    // move X11 transient stack
     std::vector<PHLWINDOW> toMove;
 
-    auto                   collectX11Stack = [&](PHLWINDOW pw, auto&& collectX11Stack) -> void {
+    auto                   collectTransientStack = [&](PHLWINDOW pw, auto&& collectTransientStack) -> void {
         if (top)
             toMove.emplace_back(pw);
         else
             toMove.insert(toMove.begin(), pw);
 
         for (auto const& other : m_windows) {
-            if (other->mapped() && !other->isHidden() && other->backend().isX11() && other->backend().parent() == pw && other != pw &&
-                std::ranges::find(toMove, other) == toMove.end())
-                collectX11Stack(other, collectX11Stack);
+            if (other->mapped() && !other->isHidden() && other->backend().parent() == pw && other != pw && std::ranges::find(toMove, other) == toMove.end())
+                collectTransientStack(other, collectTransientStack);
         }
     };
 
-    collectX11Stack(w, collectX11Stack);
+    collectTransientStack(w, collectTransientStack);
+    // Keep mapped transients above a fullscreen parent when raising the parent.
+    if (top && w->m_workspace && Fullscreen::controller()->getFullscreenWindow(w->m_workspace, true) == w) {
+        for (auto const& other : m_windows) {
+            if (other->m_workspace != w->m_workspace || !other->fullscreenPolicy().allowedOverFullscreen() || std::ranges::contains(toMove, other))
+                continue;
+
+            other->fullscreenPolicy().setAllowedOverFullscreen(false);
+            other->updateFullscreenInputState();
+            *other->presentation().alpha(View::WINDOW_ALPHA_FULLSCREEN) = other->isBlockedByFullscreen() ? 0.F : 1.F;
+            g_pHyprRenderer->damageWindow(other);
+        }
+    }
     for (auto const& it : toMove) {
-        moveSingleToZ(it);
+        if (it != (top ? m_windows.back() : m_windows.front()))
+            moveSingleToZ(it);
     }
 }
 
