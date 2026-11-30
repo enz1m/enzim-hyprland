@@ -310,17 +310,7 @@ COutputConfiguration::COutputConfiguration(SP<CZwlrOutputConfigurationV1> resour
             return;
         }
 
-        LOG(Log::DEBUG, "disableHead on {}", PMONITOR->m_name);
-
-        SWlrManagerSavedOutputState newState;
-        if (m_owner->m_monitorStates.contains(PMONITOR->m_name))
-            newState = m_owner->m_monitorStates.at(PMONITOR->m_name);
-
-        newState.enabled = false;
-
-        Config::monitorRuleMgr()->scheduleReload();
-
-        m_owner->m_monitorStates[PMONITOR->m_name] = newState;
+        m_disabledHeads.emplace_back(PMONITOR);
     });
 
     m_resource->setTest([this](CZwlrOutputConfigurationV1* r) {
@@ -359,6 +349,11 @@ bool COutputConfiguration::applyTestConfiguration(bool test) {
     if (!m_owner) {
         LOG(Log::ERR, "applyTestConfiguration: no owner?!");
         return false;
+    }
+
+    for (const auto& disabledHead : m_disabledHeads) {
+        if (const auto MONITOR = disabledHead.lock(); MONITOR)
+            m_owner->m_monitorStates[MONITOR->m_name].enabled = false;
     }
 
     for (auto const& headw : m_heads) {
@@ -419,11 +414,10 @@ bool COutputConfiguration::applyTestConfiguration(bool test) {
         // reset properties for next set.
         head->m_state.committedProperties = 0;
 
-        Config::monitorRuleMgr()->scheduleReload();
-
         m_owner->m_monitorStates[PMONITOR->m_name] = newState;
     }
 
+    Config::monitorRuleMgr()->scheduleReload();
     LOG(Log::DEBUG, "Saved configuration");
 
     return true;

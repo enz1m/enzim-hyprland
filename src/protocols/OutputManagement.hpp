@@ -138,6 +138,7 @@ class COutputConfiguration {
   private:
     SP<CZwlrOutputConfigurationV1>            m_resource;
     std::vector<WP<COutputConfigurationHead>> m_heads;
+    std::vector<PHLMONITORREF>                 m_disabledHeads;
     WP<COutputManager>                        m_owner;
     WP<COutputConfiguration>                  m_self;
 
