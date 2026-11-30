@@ -243,8 +243,7 @@ I18n::CI18nEngine::CI18nEngine() {
         return "Hyprland failed to load {count} essential assets, blame your distro's packager for doing a bad job at packaging!";
     });
     registerEntry("en_US", TXT_KEY_NOTIF_INVALID_MONITOR_LAYOUT,
-                  "Your monitor layout is set up incorrectly. Monitor {name} overlaps with other monitor(s) in the layout.\nPlease see the wiki (Monitors page) for "
-                  "more. This <b>will</b> cause issues.");
+                  "Display {name} overlaps another display. Move the displays apart in Display Settings.");
     registerEntry("en_US", TXT_KEY_NOTIF_MONITOR_MODE_FAIL, "Monitor {name} failed to set any requested modes, falling back to mode {mode}.");
     registerEntry("en_US", TXT_KEY_NOTIF_MONITOR_AUTO_SCALE, "Invalid scale passed to monitor {name}: {scale}, using suggested scale: {fixed_scale}");
     registerEntry("en_US", TXT_KEY_NOTIF_FAILED_TO_LOAD_PLUGIN, "Failed to load plugin {name}: {error}");
