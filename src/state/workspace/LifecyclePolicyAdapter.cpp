@@ -76,6 +76,7 @@ class CHyprlandPolicyContext final : public IPolicyContext {
             snapshots.emplace_back(SWorkspaceSnapshot{
                 .identity       = workspaceIdentity(workspace.lock()),
                 .monitorAddress = MONITOR ? std::optional{MONITOR->m_name} : std::nullopt,
+                .occupied       = workspace->getWindowCount(std::nullopt, false, true) != 0,
             });
         }
 

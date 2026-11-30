@@ -117,6 +117,15 @@ void CMonitorLifecyclePolicy::monitorDisconnected(const SMonitorSnapshot& monito
         if (BACKUP != MONITORS.end())
             context.moveWorkspace(workspace.identity, BACKUP->address);
     }
+
+    if (BACKUP == MONITORS.end() || !monitor.activeWorkspace)
+        return;
+
+    // Keep an occupied desktop visible even when the disconnected output did
+    // not have keyboard focus. Its original identity still takes it home.
+    const auto ACTIVE = findWorkspace(WORKSPACES, *monitor.activeWorkspace);
+    if (ACTIVE && ACTIVE->occupied && ACTIVE->monitorAddress == monitor.address)
+        context.activateWorkspace(ACTIVE->identity, BACKUP->address);
 }
 
 void CMonitorLifecyclePolicy::workspaceDestroyed(const SWorkspaceIdentity& identity) {

@@ -27,6 +27,7 @@ namespace State::Workspace {
     struct SWorkspaceSnapshot {
         SWorkspaceIdentity         identity;
         std::optional<std::string> monitorAddress;
+        bool                       occupied = false;
     };
 
     struct SDefaultWorkspaceCandidate {

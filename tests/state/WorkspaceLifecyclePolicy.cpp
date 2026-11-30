@@ -208,6 +208,27 @@ TEST(WorkspaceLifecyclePolicy, disconnectRemembersActiveAddressAndReconnectResto
               }));
 }
 
+TEST(WorkspaceLifecyclePolicy, occupiedDesktopStaysVisibleAcrossDisconnectAndReconnect) {
+    CMonitorLifecyclePolicy policy;
+    CFakePolicyContext      context;
+    const auto              PRIMARY      = identity("workspace:left");
+    const auto              REMOVED      = identity("workspace:right");
+    context.m_monitors                   = {monitor("monitor:left", PRIMARY.address), monitor("monitor:right", REMOVED.address)};
+    context.m_workspaces                 = {workspace(PRIMARY.address, "monitor:left"), workspace(REMOVED.address, "monitor:right")};
+    context.m_workspaces.back().occupied = true;
+
+    policy.monitorDisconnected(context.m_monitors.back(), context);
+    EXPECT_EQ(context.m_monitors.front().activeWorkspace, REMOVED);
+    EXPECT_EQ(context.workspace(REMOVED).monitorAddress, "monitor:left");
+    EXPECT_EQ(context.workspace(PRIMARY).monitorAddress, "monitor:left");
+
+    context.removeMonitor("monitor:right");
+    context.m_monitors.emplace_back(monitor("monitor:right"));
+    policy.monitorConnected(context.m_monitors.back(), context);
+    EXPECT_EQ(context.m_monitors.back().activeWorkspace, REMOVED);
+    EXPECT_EQ(context.workspace(REMOVED).monitorAddress, "monitor:right");
+}
+
 TEST(WorkspaceLifecyclePolicy, reconnectToleratesWorkspaceDestructionDuringMove) {
     CMonitorLifecyclePolicy policy;
     CFakePolicyContext      context;

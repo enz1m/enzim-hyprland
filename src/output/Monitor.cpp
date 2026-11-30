@@ -477,7 +477,7 @@ void CMonitor::onDisconnect(bool destroy) {
 
         if (HAD_FOCUS) {
             Desktop::focusState()->rawMonitorFocus(backupMonitor);
-            if (ACTIVE_WORKSPACE && ACTIVE_WORKSPACE->m_monitor == backupMonitor) {
+            if (ACTIVE_WORKSPACE && ACTIVE_WORKSPACE->m_monitor == backupMonitor && backupMonitor->m_activeWorkspace != ACTIVE_WORKSPACE) {
                 m_activeWorkspace.reset();
                 backupMonitor->changeWorkspace(ACTIVE_WORKSPACE, false, true, g_pSessionLockManager->isSessionLocked());
                 Animation::Workspace::startAnimation(ACTIVE_WORKSPACE, Animation::Workspace::ANIMATION_TYPE_IN, true, true);
@@ -491,7 +491,7 @@ void CMonitor::onDisconnect(bool destroy) {
         Desktop::focusState()->monitor().reset();
     }
 
-    if (m_activeWorkspace)
+    if (m_activeWorkspace && (!backupMonitor || backupMonitor->m_activeWorkspace != m_activeWorkspace))
         m_activeWorkspace->setVisible(false);
     m_activeWorkspace.reset();
 
