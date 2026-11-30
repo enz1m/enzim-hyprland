@@ -412,11 +412,14 @@ bool CDragStateController::dragEnd() {
 
     const bool SHOWS_COMMITTED = m_committedResize.target.lock() == draggingTarget && showsCommittedSize(draggingTarget);
     auto       geometry        = SHOWS_COMMITTED ? m_committedResize.requested : draggingTarget->position();
-    const auto MONITOR         = draggingTarget->window()->m_monitor.lock();
+    const auto WINDOW          = draggingTarget->window();
+    const auto MONITOR         = WINDOW->m_monitor.lock();
 
     if (m_dragMode == MBIND_MOVE && draggingTarget->floating() && MONITOR && MONITOR != m_dragStartMonitor) {
-        const auto AREA = draggingTarget->space()->workArea(true);
-        if (AREA.w > 0 && AREA.h > 0 && (geometry.w > AREA.w || geometry.h > AREA.h)) {
+        // Settings can fit the new output and still extend below it at the drop position.
+        const auto AREA     = draggingTarget->space()->workArea(true);
+        const bool MUST_FIT = geometry.w > AREA.w || geometry.h > AREA.h || WINDOW->backend().metadata().appID == "dev.enzui.Settings";
+        if (AREA.w > 0 && AREA.h > 0 && MUST_FIT) {
             geometry.w = std::min(geometry.w, AREA.w);
             geometry.h = std::min(geometry.h, AREA.h);
             geometry.x = std::clamp(geometry.x, AREA.x, AREA.x + AREA.w - geometry.w);
@@ -431,7 +434,6 @@ bool CDragStateController::dragEnd() {
         m_committedResize.shown     = draggingTarget->position();
         showCommittedSize(draggingTarget);
 
-        const auto WINDOW = draggingTarget->window();
         if (WINDOW->backend().reportedSize() == WINDOW->backend().logicalToClient(m_committedResize.requested, WINDOW->m_monitor.lock()).size())
             m_committedResize = {};
     } else if (m_committedResize.target.lock() == draggingTarget)
