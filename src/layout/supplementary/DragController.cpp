@@ -249,6 +249,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
 
     m_grabPosition        = grabPosition;
     m_target              = target;
+    m_dragStartMonitor    = target && target->window() ? target->window()->m_monitor : PHLMONITORREF{};
     m_dragMode            = mode;
     m_draggingTiled       = false;
     m_forcedGrabbedCorner = forcedEdge;
@@ -410,7 +411,20 @@ bool CDragStateController::dragEnd() {
     draggingTarget->damageEntire();
 
     const bool SHOWS_COMMITTED = m_committedResize.target.lock() == draggingTarget && showsCommittedSize(draggingTarget);
-    g_layoutManager->setTargetGeom(SHOWS_COMMITTED ? m_committedResize.requested : draggingTarget->position(), draggingTarget);
+    auto       geometry        = SHOWS_COMMITTED ? m_committedResize.requested : draggingTarget->position();
+    const auto MONITOR         = draggingTarget->window()->m_monitor.lock();
+
+    if (m_dragMode == MBIND_MOVE && draggingTarget->floating() && MONITOR && MONITOR != m_dragStartMonitor) {
+        const auto AREA = draggingTarget->space()->workArea(true);
+        if (AREA.w > 0 && AREA.h > 0 && (geometry.w > AREA.w || geometry.h > AREA.h)) {
+            geometry.w = std::min(geometry.w, AREA.w);
+            geometry.h = std::min(geometry.h, AREA.h);
+            geometry.x = std::clamp(geometry.x, AREA.x, AREA.x + AREA.w - geometry.w);
+            geometry.y = std::clamp(geometry.y, AREA.y, AREA.y + AREA.h - geometry.h);
+        }
+    }
+
+    g_layoutManager->setTargetGeom(geometry, draggingTarget);
 
     if (SHOWS_COMMITTED) {
         m_committedResize.requested = draggingTarget->position();

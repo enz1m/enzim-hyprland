@@ -65,6 +65,7 @@ namespace Layout::Supplementary {
         Vector2D                           m_beginDragPositionXY;
         Vector2D                           m_beginDragSizeXY;
         Vector2D                           m_draggingWindowOriginalFloatSize;
+        PHLMONITORREF                      m_dragStartMonitor;
         Layout::eRectCorner                m_grabbedCorner = sc<Layout::eRectCorner>(0) /* CORNER_NONE */;
         std::optional<Layout::eRectCorner> m_forcedGrabbedCorner;
 
