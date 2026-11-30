@@ -40,6 +40,7 @@ struct SSessionLock {
     SP<CEventLoopTimer>                  sendLockedTimer;
 
     std::vector<SP<SSessionLockSurface>> vSessionLockSurfaces;
+    WP<SSessionLockSurface>              preferredKeyboardSurface;
 
     struct {
         CHyprSignalListener newSurface;
@@ -58,6 +59,8 @@ class CSessionLockManager {
     ~CSessionLockManager();
 
     WP<SSessionLockSurface> getSessionLockSurfaceForMonitor(uint64_t);
+    void                    preferKeyboardSurface(const SP<CWLSurfaceResource>& surface);
+    SP<CWLSurfaceResource>  keyboardSurface(const SP<CWLSurfaceResource>& fallback = nullptr) const;
 
     bool                    isSessionLocked();
     bool                    clientLocked();

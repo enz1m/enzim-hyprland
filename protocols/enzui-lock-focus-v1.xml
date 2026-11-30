@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="enzui_lock_focus_v1">
+  <interface name="enzui_lock_focus_v1" version="1">
+    <description summary="keyboard focus for the active screen locker">
+      Selects a keyboard target among the current session lock's surfaces
+      while pointer and touch routing continue to follow the output.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="set_keyboard_surface">
+      <description summary="choose the surface for keyboard input">
+        Ignored unless the surface belongs to the current session lock.
+        The choice takes effect once the surface is mapped and lasts
+        until the locker chooses another surface or the surface is removed.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+</protocol>

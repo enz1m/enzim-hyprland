@@ -23,6 +23,7 @@
 #include "../protocols/LockNotify.hpp"
 #include "../protocols/SessionLock.hpp"
 #include "../protocols/InputMethodV2.hpp"
+#include "../protocols/EnzuiLockFocus.hpp"
 #include "../protocols/EnzuiTextCommit.hpp"
 #include "enzui-assistant-input-v1.hpp"
 #include "../protocols/VirtualKeyboard.hpp"
@@ -208,6 +209,7 @@ CProtocolManager::CProtocolManager() {
     PROTO::idle                = makeUnique<CIdleNotifyProtocol>(&ext_idle_notifier_v1_interface, 2, "IdleNotify");
     PROTO::lockNotify          = makeUnique<CLockNotifyProtocol>(&hyprland_lock_notifier_v1_interface, 1, "IdleNotify");
     PROTO::sessionLock         = makeUnique<CSessionLockProtocol>(&ext_session_lock_manager_v1_interface, 1, "SessionLock");
+    PROTO::enzuiLockFocus      = makeUnique<CEnzuiLockFocusProtocol>(&enzui_lock_focus_v1_interface, 1, "EnzuiLockFocus");
     PROTO::ime                 = makeUnique<CInputMethodV2Protocol>(&zwp_input_method_manager_v2_interface, 1, "IMEv2");
     assistantInputProtocol     = makeUnique<CEnzuiAssistantInputProtocol>(&enzui_assistant_input_v1_interface, 2, "EnzuiAssistantInput");
     PROTO::enzuiTextCommit     = makeUnique<CEnzuiTextCommitProtocol>(&enzui_text_commit_v1_interface, 1, "EnzuiTextCommit");
@@ -319,6 +321,7 @@ CProtocolManager::~CProtocolManager() {
     PROTO::activation.reset();
     PROTO::idle.reset();
     PROTO::lockNotify.reset();
+    PROTO::enzuiLockFocus.reset();
     PROTO::sessionLock.reset();
     PROTO::ime.reset();
     assistantInputProtocol.reset();

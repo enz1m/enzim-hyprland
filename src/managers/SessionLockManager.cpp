@@ -228,6 +228,8 @@ SSessionLockSurface::SSessionLockSurface(SP<CSessionLockSurface> surface_) : sur
     listeners.map = surface_->m_events.map.listen([this] {
         mapped = true;
 
+        if (const auto TARGET = g_pSessionLockManager->keyboardSurface())
+            Desktop::focusState()->rawSurfaceFocus(TARGET);
         g_pInputManager->simulateMouseMovement();
 
         const auto PMONITOR = State::monitorState()->query().id(iMonitorID).run();
@@ -566,6 +568,31 @@ WP<SSessionLockSurface> CSessionLockManager::getSessionLockSurfaceForMonitor(uin
     return {};
 }
 
+void CSessionLockManager::preferKeyboardSurface(const SP<CWLSurfaceResource>& surface) {
+    if (!m_sessionLock || !surface)
+        return;
+
+    const auto LOCK_SURFACE = std::ranges::find_if(m_sessionLock->vSessionLockSurfaces, [&](const auto& entry) { return entry->pWlrSurface == surface; });
+    if (LOCK_SURFACE == m_sessionLock->vSessionLockSurfaces.end())
+        return;
+
+    m_sessionLock->preferredKeyboardSurface = *LOCK_SURFACE;
+    if (const auto TARGET = keyboardSurface())
+        Desktop::focusState()->rawSurfaceFocus(TARGET);
+}
+
+SP<CWLSurfaceResource> CSessionLockManager::keyboardSurface(const SP<CWLSurfaceResource>& fallback) const {
+    if (!m_sessionLock)
+        return fallback;
+
+    const auto PREFERRED = m_sessionLock->preferredKeyboardSurface.lock();
+    if (!PREFERRED || !PREFERRED->mapped || !PREFERRED->surface)
+        return fallback;
+
+    const auto MONITOR = PREFERRED->surface->monitor();
+    return MONITOR && MONITOR->m_enabled && PREFERRED->pWlrSurface ? PREFERRED->pWlrSurface.lock() : fallback;
+}
+
 void CSessionLockManager::onLockscreenRenderedOnMonitor(uint64_t id) {
     if (forcesOpaqueLock() || !m_sessionLock || m_sessionLock->hasSentLocked || m_sessionLock->hasSentDenied)
         return;
@@ -616,7 +643,7 @@ void CSessionLockManager::removeSessionLockSurface(SSessionLockSurface* pSLS) {
         if (!sls->mapped)
             continue;
 
-        Desktop::focusState()->rawSurfaceFocus(sls->surface->surface());
+        Desktop::focusState()->rawSurfaceFocus(keyboardSurface(sls->pWlrSurface.lock()));
         break;
     }
 }

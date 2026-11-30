@@ -309,7 +309,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
         const auto LOCK    = g_pSessionLockManager->getSessionLockSurfaceForMonitor(PMONITOR->m_id);
         const auto SURFACE = LOCK ? LOCK->surface->surface() : nullptr;
         const auto LOCAL   = mouseCoords - PMONITOR->m_position;
-        Desktop::focusState()->rawSurfaceFocus(SURFACE);
+        Desktop::focusState()->rawSurfaceFocus(g_pSessionLockManager->keyboardSurface(SURFACE));
         g_pSeatManager->setPointerFocus(SURFACE, LOCAL);
         g_pSeatManager->sendPointerMotion(time, LOCAL);
         return;
@@ -394,7 +394,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
         const auto PSESSIONLOCKSURFACE = g_pSessionLockManager->getSessionLockSurfaceForMonitor(PMONITOR->m_id);
         const auto foundLockSurface    = PSESSIONLOCKSURFACE ? PSESSIONLOCKSURFACE->surface->surface() : nullptr;
 
-        Desktop::focusState()->rawSurfaceFocus(foundLockSurface);
+        Desktop::focusState()->rawSurfaceFocus(g_pSessionLockManager->keyboardSurface(foundLockSurface));
 
         // search for interactable abovelock surfaces for pointer focus, or use session lock surface if not found
         for (auto& lsl : PMONITOR->m_layerSurfaceLayers | std::views::reverse) {
