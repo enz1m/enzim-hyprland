@@ -813,7 +813,10 @@ void CSeatManager::setCurrentPrimarySelection(SP<IDataSource> source) {
     }
 
     if (source == m_selection.currentPrimarySelection) {
-        LOG(Log::WARN, "[seat] duplicated setCurrentPrimarySelection?");
+        if (source)
+            LOG(Log::WARN, "[seat] duplicated setCurrentPrimarySelection?");
+        else
+            m_events.setPrimarySelection.emit();
         return;
     }
 

@@ -711,7 +711,17 @@ void CXWM::handleSelectionNotify(xcb_selection_notify_event_t* e) {
     }
 
     if (e->requestor == sel->window && e->target == HYPRATOMS["TARGETS"]) {
-        if (!m_focusedSurface || e->property == XCB_ATOM_NONE || (sel == &m_primarySelection && !CSeatManager::primarySelectionEnabled()))
+        if (sel == &m_primarySelection) {
+            if (!m_pendingPrimaryTargets || m_pendingPrimaryTargets->time != e->time)
+                return;
+            const bool hadFocus = m_pendingPrimaryTargets->hadFocus;
+            m_pendingPrimaryTargets.reset();
+            if ((!hadFocus && !m_focusedSurface) || !CSeatManager::primarySelectionEnabled())
+                return;
+        } else if (!m_focusedSurface)
+            return;
+
+        if (e->property == XCB_ATOM_NONE)
             return;
 
         auto                                         cookie = xcb_get_selection_owner(getConnection(), e->selection);
@@ -897,6 +907,9 @@ bool CXWM::handleSelectionXFixesNotify(xcb_xfixes_selection_notify_event_t* e) {
         return true;
     }
 
+    if (sel == &m_primarySelection)
+        m_pendingPrimaryTargets.reset();
+
     if (e->owner == XCB_WINDOW_NONE) {
         sel->owner = XCB_WINDOW_NONE;
         if (sel->dataSource) {
@@ -918,13 +931,15 @@ bool CXWM::handleSelectionXFixesNotify(xcb_xfixes_selection_notify_event_t* e) {
         return true;
     }
 
-    if (sel == &m_primarySelection && !CSeatManager::primarySelectionEnabled())
-        return true;
-
     if (sel == &m_clipboard)
         xcb_convert_selection(getConnection(), sel->window, HYPRATOMS["CLIPBOARD"], HYPRATOMS["TARGETS"], HYPRATOMS["_WL_SELECTION"], e->timestamp);
-    else if (sel == &m_primarySelection)
+    else if (sel == &m_primarySelection) {
+        if (!CSeatManager::primarySelectionEnabled())
+            return true;
+        // A reply can arrive after the X11 window hands keyboard focus to a Wayland client.
+        m_pendingPrimaryTargets = {e->timestamp, bool(m_focusedSurface)};
         xcb_convert_selection(getConnection(), sel->window, HYPRATOMS["PRIMARY"], HYPRATOMS["TARGETS"], HYPRATOMS["_WL_SELECTION"], e->timestamp);
+    }
     xcb_flush(getConnection());
 
     return true;
@@ -1413,7 +1428,10 @@ void CXWM::initSelection() {
     m_clipboard.listeners.keyboardFocusChange = g_pSeatManager->m_events.keyboardFocusChange.listen([this] { m_clipboard.onKeyboardFocus(); });
 
     createSelectionWindow(m_primarySelection.window, "PRIMARY");
-    m_primarySelection.listeners.setSelection        = g_pSeatManager->m_events.setPrimarySelection.listen([this] { m_primarySelection.onSelection(); });
+    m_primarySelection.listeners.setSelection = g_pSeatManager->m_events.setPrimarySelection.listen([this] {
+        m_pendingPrimaryTargets.reset();
+        m_primarySelection.onSelection();
+    });
     m_primarySelection.listeners.keyboardFocusChange = g_pSeatManager->m_events.keyboardFocusChange.listen([this] { m_primarySelection.onKeyboardFocus(); });
 
     createSelectionWindow(m_dndSelection.window, "XdndSelection", true);

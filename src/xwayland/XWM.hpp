@@ -275,6 +275,12 @@ class CXWM {
         CHyprSignalListener newXShellSurface;
     } m_listeners;
 
+    struct SPrimaryTargetsRequest {
+        xcb_timestamp_t time;
+        bool            hadFocus;
+    };
+    std::optional<SPrimaryTargetsRequest> m_pendingPrimaryTargets;
+
     friend class CXWaylandSurface;
     friend class CXWayland;
     friend class CXDataSource;
