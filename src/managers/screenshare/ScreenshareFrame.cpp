@@ -7,6 +7,7 @@
 #include "../../render/Renderer.hpp"
 #include "../../render/OpenGL.hpp"
 #include "../../output/Monitor.hpp"
+#include "../../output/MonitorResources.hpp"
 #include "../../state/MonitorState.hpp"
 #include "../../desktop/view/window/Window.hpp"
 #include "../../desktop/view/window/WindowPresentation.hpp"
@@ -444,9 +445,12 @@ bool CScreenshareFrame::copyShm() {
 
     const auto PMONITOR = m_session->monitor();
 
-    auto       outFB = g_pHyprRenderer->createFB();
-    outFB->alloc(m_bufferSize.x, m_bufferSize.y, shm.format);
-    outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+    auto       outFB = PMONITOR->resources()->getUnusedWorkBuffer(m_bufferSize, shm.format, NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+    if (!outFB) {
+        outFB = g_pHyprRenderer->createFB();
+        outFB->alloc(m_bufferSize.x, m_bufferSize.y, shm.format);
+        outFB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
+    }
 
     if (!g_pHyprRenderer->beginFullFakeRender(PMONITOR, m_damage, outFB)) {
         LOG(Log::ERR, "Can't copy: failed to begin rendering");

@@ -58,7 +58,11 @@ SP<Render::IFramebuffer> CMonitorResources::getUnusedWorkBuffer() {
 }
 
 SP<Render::IFramebuffer> CMonitorResources::getUnusedWorkBuffer(const Vector2D& size) {
-    return m_sizedWorkBuffers.acquire(size, m_drmFormat, m_imageDescription);
+    return getUnusedWorkBuffer(size, m_drmFormat, m_imageDescription);
+}
+
+SP<Render::IFramebuffer> CMonitorResources::getUnusedWorkBuffer(const Vector2D& size, DRMFormat format, NColorManagement::PImageDescription imageDescription) {
+    return m_sizedWorkBuffers.acquire(size, format, std::move(imageDescription));
 }
 
 void CMonitorResources::forEachUnusedFB(std::function<void(SP<Render::IFramebuffer>)> callback, bool includeNamed) {
