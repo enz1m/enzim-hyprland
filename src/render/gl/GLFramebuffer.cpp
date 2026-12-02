@@ -242,10 +242,13 @@ bool CGLFramebuffer::readPixels(CHLBufferReference buffer, uint32_t offsetX, uin
     } else if (glFormat == GL_RGBA)
         glFormat = GL_BGRA_EXT;
 
-    // This could be optimized by using a pixel buffer object to make this async,
-    // but really clients should just use a dma buffer anyways.
-    if (rowOffset == 0 && rowBytes == strideBytes) {
-        glReadPixels(offsetX, offsetY, readWidth, readHeight, glFormat, PFORMAT->glType, pixelData + sc<size_t>(offsetY) * strideBytes);
+    auto* const firstPixel = pixelData + sc<size_t>(offsetY) * strideBytes + rowOffset;
+    if (rowBytes == strideBytes) {
+        glReadPixels(offsetX, offsetY, readWidth, readHeight, glFormat, PFORMAT->glType, firstPixel);
+    } else if (pixelsPerBlock(PFORMAT) == 1 && PFORMAT->bytesPerBlock > 0 && strideBytes % PFORMAT->bytesPerBlock == 0) {
+        glPixelStorei(GL_PACK_ROW_LENGTH, sc<GLint>(strideBytes / PFORMAT->bytesPerBlock));
+        glReadPixels(offsetX, offsetY, readWidth, readHeight, glFormat, PFORMAT->glType, firstPixel);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
     } else {
         for (uint32_t i = 0; i < readHeight; ++i) {
             const auto y = offsetY + i;
