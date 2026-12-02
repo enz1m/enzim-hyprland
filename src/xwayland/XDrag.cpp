@@ -526,7 +526,7 @@ void CX11Drag::position(const xcb_client_message_data_t& data) {
         return;
     }
 
-    // After release, only the frozen target and point remain eligible, and no new motion is sent.
+    // Freeze the target and point at release while pending preview reads settle.
     if (!m_released)
         updateOffer();
     if (!m_offerVersion) {

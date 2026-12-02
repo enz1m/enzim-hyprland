@@ -34,14 +34,11 @@ static constexpr double                                                       DE
 
 // A cluster of several controls shares one pill whose padding each control gives up.
 static constexpr double PILL_PADDING = 2;
-// A control in a shared pill highlights a circle this far inside its target.
 static constexpr double PILL_HOVER_INSET = 1;
-// In a shared pill the hover fill steps further from the resting fill than a lone control's.
 static constexpr double PILL_HOVER_EMPHASIS = 1.6;
 // The frame glyphs fill their whole box, so they draw smaller to match the close cross.
 static constexpr double FRAME_GLYPH_SHRINK = 2;
 static constexpr double TITLE_GAP          = 8;
-// A press this close to the bar's top edge resizes the window instead of moving it.
 static constexpr double RESIZE_GRAB   = 4;
 static constexpr double RESIZE_CORNER = 12;
 // Matches the GTK and Qt default double-click interval and distance.
@@ -81,7 +78,6 @@ static void setSource(cairo_t* cairo, const CHyprColor& color) {
     cairo_set_source_rgba(cairo, color.r, color.g, color.b, color.a);
 }
 
-// Draws the Lucide glyph the enzUI window controls use, in its 24-unit view box.
 static void drawGlyph(cairo_t* cairo, CHyprTitleBarDecoration::eControl control, bool maximized) {
     static constexpr double PI = std::numbers::pi;
     switch (control) {

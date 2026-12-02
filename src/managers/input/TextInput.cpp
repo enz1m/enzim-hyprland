@@ -125,7 +125,7 @@ void CTextInput::setFocusedSurface(SP<CWLSurfaceResource> pSurface) {
         return;
     }
 
-    // Kept after the surface leaves, so the deactivation that follows an unlock is still private.
+    // Keep lock-screen state through deactivation, which can arrive after unlock.
     m_lockSurface = g_pSessionLockManager && g_pSessionLockManager->isSurfaceSessionLock(pSurface);
 
     m_listeners.surfaceUnmap.reset();

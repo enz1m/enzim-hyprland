@@ -432,23 +432,8 @@ bool CProtocolManager::isGlobalPrivileged(const wl_global* global) {
     return std::ranges::find(ALLOWED_WHITELIST, global) == ALLOWED_WHITELIST.end();
 }
 
-// enzUI: capture and virtual-input globals for identified processes only.
-//
-// With ENZUI_PRIVILEGED_CLIENTS=enforce, a native client sees the screen
-// capture and virtual input globals only when the compositor can bind it
-// to an approved process: the registered shell (input), a capture helper
-// the shell announced just before starting it (one use, its own child, the
-// announced executable), a process inside a cgroup named by a root-owned
-// grant, the screen-sharing portal (capture and input capture), a helper
-// that portal starts itself such as the screenshot or colour picker tool
-// (capture), the remote desktop portal (input, after its own consent dialog)
-// or an approved input method (input method and its keyboard fallback).
-// Executable admission compares /proc/PID/exe against approved inodes and
-// disqualifies loader injection. Text commits use a separate allowlist.
-// Locking revokes helper connections and suspends the remote desktop portal’s capture and input.
-//
-// Compositor control requests and dev.enzui.* application ids need the same
-// kind of identity: see controlAllowed and enzuiAdmitAppId.
+// Enforced admission binds capture and input grants to verified processes.
+// Locking revokes capture helpers and suspends the remote-desktop portal.
 #include "SessionLockManager.hpp"
 #include "SeatManager.hpp"
 #include "input/InputManager.hpp"
@@ -640,8 +625,7 @@ namespace EnzuiAdmission {
             if (!number(setting("ENZUI_SHELL_LAUNCHER_PID"), result.pid) || !number(setting("ENZUI_SHELL_LAUNCHER_START"), result.start) ||
                 !number(setting("ENZUI_SHELL_LAUNCHER_FD"), inherited) || inherited < 3)
                 return SLauncher{};
-            // The inherited capability pins the supervisor itself; a numeric
-            // PID/start pair cannot turn a reused process into that supervisor.
+            // The inherited capability pins the supervisor across PID reuse.
             std::ifstream info("/proc/self/fdinfo/" + std::to_string(inherited));
             std::string line;
             pid_t target = 0;
@@ -718,9 +702,7 @@ namespace EnzuiAdmission {
         return false;
     }
 
-    // A portal binary is admitted only as the process holding a system portal's
-    // name on the compositor's session bus: another copy of it, run beside the
-    // real one or on a private bus whose callers it would trust, gets nothing.
+    // Admit the portal only if it owns its name on the compositor's session bus.
     static bool portalOnSessionBus(pid_t pid) {
 #ifdef USES_SYSTEMD
         static constexpr std::array NAMES  = {"org.freedesktop.impl.portal.desktop.hyprland", "org.freedesktop.impl.portal.desktop.enzuiremote"};
@@ -744,9 +726,7 @@ namespace EnzuiAdmission {
         return false;
     }
 
-    // Loader variables that would run other code inside an identified binary:
-    // any preload or audit library, or a library search path other than the
-    // one the compositor itself was started with.
+    // Loader overrides can execute untrusted code inside an approved binary.
     static bool injected(pid_t pid) {
         std::ifstream stream("/proc/" + std::to_string(pid) + "/environ");
         std::string   entry;
@@ -774,11 +754,7 @@ namespace EnzuiAdmission {
         return st.st_uid == 0 && !(st.st_mode & (S_IWGRP | S_IWOTH));
     }
 
-    // Grants are root-owned, singly linked files in the OS's public, root-owned
-    // grant directory (the private /run/enzimos stays 0700):
-    //   uid=1000
-    //   cgroup=/system.slice/system-enzimos\x2ddesktop\x2dsharing.slice/enzimos-desktop-sharing@1000.service
-    //   kinds=capture,input
+    // Grants live in a public root-owned directory separate from private OS state.
     static uint8_t granted(pid_t pid, uid_t uid) {
         static const char* DIRECTORY = "/run/enzimos-compositor-grants";
         struct stat        directory {};
@@ -951,7 +927,6 @@ namespace EnzuiAdmission {
         return allowed && unchanged(owner, proc);
     }
 
-    // An executable installed beside the registered shell executable.
     static bool shellBinary(pid_t pid) {
         const auto& shell = setting("ENZUI_SHELL_EXE");
         const auto  slash = shell.rfind('/');
@@ -1295,8 +1270,7 @@ IPC::Socket1::SResponse enzuiDispatchControlPeer(int fd, std::string request, pi
     if (!EnzuiAdmission::enforcing())
         return handler(std::move(request), pid);
     auto owner = EnzuiAdmission::peer(fd);
-    // Privileged handlers decide synchronously; deferred replies never retain
-    // this borrowed context or authenticate another request through it.
+    // Deferred replies cannot use the borrowed identity of this request.
     struct SScope {
         const EnzuiAdmission::SPeer* previous;
         ~SScope() { EnzuiAdmission::controlPeer = previous; }

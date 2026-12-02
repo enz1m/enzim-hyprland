@@ -3,8 +3,7 @@
 #include <hyprutils/math/Region.hpp>
 
 namespace Screenshare {
-    // Output damage committed while a capture session had no frame waiting. Another session's
-    // waiting frame makes such a commit copy-ready, so the shared mirror does not record it as stale.
+    // A copy-ready commit for another session can hide damage from this session.
     class CUndeliveredDamage {
       public:
         void onOutputCommit(const Hyprutils::Math::CRegion& damage, bool frameWaiting) {

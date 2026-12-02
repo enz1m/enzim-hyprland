@@ -1719,9 +1719,7 @@ void IHyprRenderer::renderSessionLockPrimer(PHLMONITOR pMonitor) {
 }
 
 void IHyprRenderer::renderLockRecoveryAfterGrace(PHLMONITOR pMonitor) {
-    // A locker normally attaches within a moment of resume; only a locker that stays missing gets the recovery text.
-    // The grace starts after resume: the locker is only started once sleep preparation ends, and a cover
-    // frame drawn just before suspend must not use up the grace.
+    // Start the locker grace period after resume, when locker startup is allowed.
     constexpr auto GRACE    = std::chrono::seconds(5);
     const auto     NOW      = std::chrono::steady_clock::now();
     const bool     SLEEPING = g_pSessionLockManager->blocksUnlock();

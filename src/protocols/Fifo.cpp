@@ -35,9 +35,7 @@
  * probably safe to treat this as the "intended" behavior.
 */
 
-// enzUI: whether a monitor showing `surface` will present again. None will
-// while the session is inactive (another VT, a switched-away user) or while
-// the monitor is off or disabled, as when a locked desktop blanks it.
+// Presentation can stop while the session is inactive or its output is disabled.
 static bool presentationExpected(const SP<CWLSurfaceResource>& surface) {
     if (!g_pCompositor->m_sessionActive || (g_pCompositor->m_aqBackend->hasSession() && !g_pCompositor->m_aqBackend->session->active))
         return false;
@@ -96,13 +94,7 @@ CFifoResource::CFifoResource(UP<CWpFifoV1>&& resource_, SP<CWLSurfaceResource> s
         if (!checkMonitors())
             return;
 
-        // enzUI: a barrier waits for the next presentation. Without one coming,
-        // it would hold this commit, and every later one with its buffer,
-        // until presentation resumes; Mesa's FIFO presentation keeps
-        // committing behind such barriers. wp_fifo_v1 must unblock in finite
-        // time: apply instead, and release a barrier taken before presentation
-        // stopped, one per commit. Later, as this commit's fence lock is not
-        // taken yet.
+        // Release one barrier per commit when presentation stops so clients cannot queue forever.
         if (!presentationExpected(m_surface.lock())) {
             g_pEventLoopManager->doLater([surface = m_surface] {
                 if (surface && surface->m_fifo)

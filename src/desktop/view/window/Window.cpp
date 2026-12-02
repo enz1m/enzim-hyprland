@@ -1588,7 +1588,7 @@ void CWindow::mapWindow() {
                && Desktop::focusState()->window()                                                   // focused window exists
                && m_grouping->canBeGroupedInto(Desktop::focusState()->window()->grouping().group()) // we can group
                && Desktop::focusState()->window()->m_workspace == m_workspace                       // workspaces match, we're not opening on another ws
-               && !CLIENT_BORDERLESS && !suggestsFloat() && !TRAITS.overrideRedirect                // not a window that should float or X11
+               && !CLIENT_BORDERLESS && !suggestsFloat() && !TRAITS.overrideRedirect
                && !(m_target->floating() && !Desktop::focusState()->window()->isFloating())         // do not auto-group a floated window into a tiled group
                && !TRAITS.modal                                                                     // no modal grouping
     ) {

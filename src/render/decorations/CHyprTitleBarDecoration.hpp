@@ -55,7 +55,6 @@ class CHyprTitleBarDecoration : public IHyprWindowDecoration {
 
     bool                               shown() const;
     bool                               acceptsInputAt(const Vector2D& pos) const;
-    // Re-evaluates whether the bar is shown and lays the window out again when that changed.
     void refresh();
 
   private:

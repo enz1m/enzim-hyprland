@@ -61,7 +61,6 @@ void CrashReporter::createAndSaveCrash(int sig) {
 
         const auto                         HOME       = SignalSafe::getenv("HOME");
         const auto                         CACHE_HOME = SignalSafe::getenv("XDG_CACHE_HOME");
-        // enzUI: its compositor's reports stay apart from a Hyprland the user also runs.
         const auto                         ENZUI_CACHE = SignalSafe::getenv("ENZUI_HYPR_CACHE_HOME");
 
         if (ENZUI_CACHE && ENZUI_CACHE[0] == '/') {

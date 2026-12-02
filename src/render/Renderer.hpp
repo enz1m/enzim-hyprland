@@ -148,7 +148,7 @@ namespace Render {
                                                              uint32_t                fmt); // TODO? move to protected and fix CPointerManager::renderHWCursorBuffer
         bool commitPendingAndDoExplicitSync(PHLMONITOR pMonitor, std::optional<Monitor::CDamageRing::CTransaction> damage = std::nullopt, const CRegion& renderedDamage = {},
                                             uint64_t                coverGeneration = 0,
-                                            SP<Aquamarine::IBuffer> privateBuffer   = {});                  // TODO? move to protected and fix CMonitorFrameScheduler::onPresented
+                                            SP<Aquamarine::IBuffer> privateBuffer   = {});
         SRenderData                  m_renderData;                                                       // TODO? move to protected and fix CRenderPass
         SP<ITexture>                 m_screencopyDeniedTexture;                                          // TODO? make readonly
         uint                         m_failedAssetsNo     = 0;                                           // TODO? make readonly

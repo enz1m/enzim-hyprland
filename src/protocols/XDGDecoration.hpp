@@ -21,7 +21,7 @@ class CXDGDecoration {
     void                                                          sendMode(zxdgToplevelDecorationV1Mode mode);
 
     SP<CZxdgToplevelDecorationV1>                                 m_resource;
-    wl_resource*                                                  m_toplevelResource = nullptr; // READ-ONLY.
+    wl_resource*                                                  m_toplevelResource = nullptr;
     WP<CXDGToplevelResource>                                      m_toplevel;
 
     zxdgToplevelDecorationV1Mode                                  m_pendingMode = ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;

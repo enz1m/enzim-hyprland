@@ -302,7 +302,6 @@ endif()
 
 add_library(hyprland_lib STATIC ${SRCFILES})
 add_executable(Hyprland src/main.cpp ${TRACY_CPP_FILES})
-# enzUI: its compositor is enz-hyprland, so it is not mistaken for Hyprland itself.
 set_target_properties(Hyprland PROPERTIES OUTPUT_NAME enz-hyprland)
 target_link_libraries(Hyprland hyprland_lib)
 
@@ -417,7 +416,7 @@ if(NO_SYSTEMD)
 else()
   message(STATUS "SYSTEMD support is requested (NO_SYSTEMD not defined)...")
   add_compile_definitions(USES_SYSTEMD)
-  # enzUI: privileged client admission asks the session bus who holds a portal's name.
+  # Portal admission checks the name owner on the session bus.
   pkg_check_modules(libsystemd_dep REQUIRED IMPORTED_TARGET libsystemd)
   target_link_libraries(hyprland_lib PUBLIC PkgConfig::libsystemd_dep)
 

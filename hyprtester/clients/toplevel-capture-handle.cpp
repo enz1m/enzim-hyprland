@@ -15,11 +15,7 @@
 
 using namespace Hyprutils::Memory;
 
-// Usage:
-//   toplevel-capture-handle unmapped <app-id>   holds an xdg_toplevel that never attaches a buffer
-//   toplevel-capture-handle capture <hex-addr>  requests a toplevel export by window handle
-// Capture exits with EXIT_FAILED when the server answers `failed` before offering a buffer,
-// EXIT_BUFFER when it offers a buffer, and EXIT_ERROR otherwise.
+// Capture mode distinguishes failure before a buffer offer from a valid offer or transport error.
 
 constexpr int EXIT_FAILED = 0;
 constexpr int EXIT_BUFFER = 10;
