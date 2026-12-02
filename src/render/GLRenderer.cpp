@@ -151,13 +151,14 @@ void CHyprGLRenderer::endRender(const std::function<void()>& renderingDoneCallba
         // release buffer refs with release points now, since syncReleaser handles actual buffer release based on EGLSync
         std::erase_if(PMONITOR->m_usedAsyncBuffers, [](const auto& buf) { return buf.first.expired() || !buf.second->m_syncReleasers.empty(); });
 
-        // release buffer refs without release points when EGLSync sync_file/fence is signalled
-        g_pEventLoopManager->doOnReadable(eglSync->fd().duplicate(), [renderingDoneCallback, prevbfs = std::move(PMONITOR->m_usedAsyncBuffers)]() mutable {
-            prevbfs.clear();
-            if (renderingDoneCallback)
-                renderingDoneCallback();
-        });
-        PMONITOR->m_usedAsyncBuffers.clear();
+        if (renderingDoneCallback || !PMONITOR->m_usedAsyncBuffers.empty()) {
+            g_pEventLoopManager->doOnReadable(eglSync->fd().duplicate(), [renderingDoneCallback, prevbfs = std::move(PMONITOR->m_usedAsyncBuffers)]() mutable {
+                prevbfs.clear();
+                if (renderingDoneCallback)
+                    renderingDoneCallback();
+            });
+            PMONITOR->m_usedAsyncBuffers.clear();
+        }
 
         if (m_renderMode == RENDER_MODE_NORMAL) {
             PMONITOR->m_inFence = eglSync->takeFd();
