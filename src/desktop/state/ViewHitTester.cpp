@@ -69,6 +69,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
         const bool shell = id == "dev.enzui.Desktop" || id == "dev.enzui.Sidebar" ||
             id == "dev.enzui.SidebarBacking" || id == "dev.enzui.ControlCenter" ||
             id == "dev.enzui.PluginPanel" || id == "dev.enzui.NotificationCenter" ||
+            id == "dev.enzui.NotificationToasts" ||
             id == "dev.enzui.WorkspaceOverview" || id == "dev.enzui.QuickSearch" ||
             id == "dev.enzui.AssistantTrigger" || id == "dev.enzui.AssistantPanel" ||
             id == "dev.enzui.Launcher" || id == "dev.enzui.Dock";
