@@ -82,6 +82,13 @@ void COverlay::queueCreate(std::string message, const CHyprColor& color) {
 }
 
 void COverlay::queueCreate(std::string message, const Config::CGradientValueData& gradient) {
+    // With errors suppressed, a desktop that draws its own interface keeps them in the log.
+    static auto PSUPPRESS = CConfigValue<Config::INTEGER>("debug:suppress_errors");
+    if (*PSUPPRESS) {
+        LOG(Log::ERR, "error overlay suppressed: {}", message);
+        return;
+    }
+
     m_queued               = std::move(message);
     m_queuedBorderGradient = gradient;
 
