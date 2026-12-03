@@ -702,6 +702,20 @@ namespace EnzuiAdmission {
         return false;
     }
 
+    static const CFileDescriptor& sessionSettingsImage() {
+        static const CFileDescriptor IMAGE = [] {
+            std::stringstream list(setting("ENZUI_CONTROL_EXES"));
+            const auto        settings = std::filesystem::path(setting("ENZUI_SHELL_EXE")).parent_path() / "enzui-settings";
+            std::string       path;
+            while (std::getline(list, path, ':')) {
+                if (settings.is_absolute() && path == settings.native())
+                    return CFileDescriptor(open(path.c_str(), O_PATH | O_CLOEXEC));
+            }
+            return CFileDescriptor{};
+        }();
+        return IMAGE;
+    }
+
     // Admit the portal only if it owns its name on the compositor's session bus.
     static bool portalOnSessionBus(pid_t pid) {
 #ifdef USES_SYSTEMD
@@ -925,6 +939,18 @@ namespace EnzuiAdmission {
         const bool allowed = claimShell(owner.pid, proc.start, owner.handle.get()) || supervised(owner.pid, proc) ||
             (!injected(owner.pid) && (exeInList(owner.pid, "ENZUI_CONTROL_EXES") || exeInList(owner.pid, "ENZUI_DEV_PRIVILEGED_EXES")));
         return allowed && unchanged(owner, proc);
+    }
+
+    static bool settingsSignOutAllowed(const SPeer& owner) {
+        SProc proc;
+        if (owner.pid <= 0 || !readProc(owner.pid, proc) || injected(owner.pid) || !g_pSessionLockManager || g_pSessionLockManager->isSessionLocked())
+            return false;
+        struct stat image {};
+        dev_t device = 0;
+        ino_t executable = 0;
+        return fstat(sessionSettingsImage().get(), &image) == 0 && S_ISREG(image.st_mode) &&
+            inode("/proc/" + std::to_string(owner.pid) + "/exe", device, executable) && device == image.st_dev && executable == image.st_ino &&
+            unchanged(owner, proc);
     }
 
     static bool shellBinary(pid_t pid) {
@@ -1347,10 +1373,12 @@ bool enzuiAllowsGlobal(const wl_client* client, const wl_global* global) {
     return kind && (EnzuiAdmission::decide(client) & kind);
 }
 
-bool enzuiAllowsControl() {
+bool enzuiAllowsControl(std::string_view command, bool refresh) {
     if (!EnzuiAdmission::enforcing() || !EnzuiAdmission::controlPeer)
         return true;
     if (EnzuiAdmission::controlAllowed(*EnzuiAdmission::controlPeer))
+        return true;
+    if (!refresh && command == "dispatch hl.dsp.exit()" && EnzuiAdmission::settingsSignOutAllowed(*EnzuiAdmission::controlPeer))
         return true;
     LOG(Log::DEBUG, "enzUI admission: refused a control request from pid {}", EnzuiAdmission::controlPeer->pid);
     return false;
@@ -1414,6 +1442,8 @@ void enzuiRegisterAdmissionCommand() {
     if (!EnzuiAdmission::enforcing() || !IPC::Socket1::sock())
         return;
     (void)EnzuiAdmission::launcher();
+    // Keep the Settings image from session startup available for sign-out after a package upgrade.
+    (void)EnzuiAdmission::sessionSettingsImage();
     EnzuiAdmission::trackWritingPrimary();
     IPC::Socket1::sock()->registerCommand(IPC::Socket1::SCommand{
         .name    = "enzuiwriting",
