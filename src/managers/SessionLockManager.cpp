@@ -474,7 +474,11 @@ void CSessionLockManager::setPreparingForSleep(bool preparing) {
         armSleepCover();
         armPrivateOutputRecovery(m_sleepPreparationStarted + m_privateRecoveryDelay);
     } else if (wasPreparing) {
+        m_privateOutputRecovery.reset();
         for (const auto& monitor : State::monitorState()->monitors()) {
+            // An output that stayed on will skip the DPMS transition on resume.
+            if (monitor->m_dpmsStatus && monitor->m_output && monitor->m_output->privateScanout)
+                monitor->invalidatePrivatePresentation();
             monitor->setDPMS(true);
             monitor->scheduleFrame();
         }

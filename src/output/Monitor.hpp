@@ -405,6 +405,7 @@ namespace Monitor {
 
         void                setSpecialWorkspaceVisualState(bool active);
         void                commitDPMSState(bool state);
+        bool                canRetainPrivateScanoutForSleep(bool isDrm, bool hasLockSurface) const;
         void                scheduleModeRetry();
         void                clearModeRetry();
         void                updateVCGTRamps();

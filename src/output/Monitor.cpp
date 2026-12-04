@@ -2356,10 +2356,25 @@ void CMonitor::recoverPrivateScanout() {
     }
 }
 
+bool CMonitor::canRetainPrivateScanoutForSleep(bool isDrm, bool hasLockSurface) const {
+    return isDrm && m_name.starts_with("eDP-") && hasLockSurface && m_dpmsStatus && m_output &&
+        !m_output->nonDesktop && m_output->privateScanout && !m_output->scanoutDisabled && m_presentedPrivateEpoch == m_privateEpoch;
+}
+
 void CMonitor::setDPMS(bool on) {
     // Don't trigger animation if the target state is the same
     if (m_dpmsStatus == on)
         return;
+
+    const auto KEEP = std::getenv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT");
+    if (!on && KEEP && std::string_view{KEEP} == "1" && g_pSessionLockManager && g_pSessionLockManager->managedLock() &&
+        g_pSessionLockManager->preparingForSleep() && m_output) {
+        const auto BACKEND = m_output->getBackend();
+        // The driver suspends the panel. Keep only a current private scanout with a live locker.
+        if (BACKEND && canRetainPrivateScanoutForSleep(BACKEND->type() == Aquamarine::AQ_BACKEND_DRM,
+                                                               !!g_pSessionLockManager->getSessionLockSurfaceForMonitor(m_id)))
+            return;
+    }
 
     if (m_dpmsRetryTimer)
         g_pEventLoopManager->removeTimer(std::exchange(m_dpmsRetryTimer, nullptr));

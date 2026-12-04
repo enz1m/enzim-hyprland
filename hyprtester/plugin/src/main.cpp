@@ -26,6 +26,8 @@
 #include <src/layout/target/Target.hpp>
 #include <src/keybinds/Key.hpp>
 #include <src/Compositor.hpp>
+#include <src/managers/eventLoop/EventLoopManager.hpp>
+#include <src/render/Renderer.hpp>
 #include <src/desktop/state/FocusState.hpp>
 #include <src/state/MonitorState.hpp>
 #include <src/state/workspace/State.hpp>
@@ -607,6 +609,225 @@ static SDispatchResult testPrivatePresentationRecovery() {
     locks->recoverPrivateOutputs();
     if (GPU_A->disableAttempts != 1 || GPU_B->disableAttempts != 2 || !locks->sleepCoverReady() || locks->privateOutputFailed())
         return {.success = false, .error = "The sleep deadline did not blank an output with missing feedback"};
+
+    return {};
+}
+
+static SDispatchResult testRetainedSleepScanout() {
+    const auto& monitors = State::monitorState()->monitors();
+    if (monitors.empty() || g_pSessionLockManager->forcesOpaqueLock())
+        return {.success = false, .error = "Retention test requires an unlocked monitor"};
+
+    const auto  MONITOR  = monitors.front();
+    const auto  ORIGINAL = MONITOR->m_output;
+    const auto  OUTPUT   = makeShared<CRecoveryTestOutput>(ORIGINAL);
+    const auto  NAME     = MONITOR->m_name;
+    const auto  DPMS     = MONITOR->m_dpmsStatus;
+    CScopeGuard restore([&] {
+        MONITOR->m_output     = ORIGINAL;
+        MONITOR->m_name       = NAME;
+        MONITOR->m_dpmsStatus = DPMS;
+        MONITOR->invalidatePrivatePresentation();
+    });
+
+    MONITOR->m_output     = OUTPUT;
+    MONITOR->m_name       = "eDP-1";
+    MONITOR->m_dpmsStatus = true;
+    MONITOR->invalidatePrivatePresentation();
+
+    const auto canRetain = [&] { return MONITOR->canRetainPrivateScanoutForSleep(true, true); };
+    if (canRetain())
+        return {.success = false, .error = "Unconfirmed scanout can be retained"};
+
+    const auto EPOCH = MONITOR->m_privateEpoch;
+    ORIGINAL->events.privatePresented.emit(EPOCH);
+    if (!canRetain())
+        return {.success = false, .error = "Confirmed private eDP scanout could not be retained"};
+
+    if (MONITOR->canRetainPrivateScanoutForSleep(true, false) || MONITOR->canRetainPrivateScanoutForSleep(false, true))
+        return {.success = false, .error = "Retention bypassed the locker or physical DRM condition"};
+
+    MONITOR->m_name = "DP-1";
+    if (canRetain())
+        return {.success = false, .error = "An external output can be retained"};
+    MONITOR->m_name = "eDP-1";
+
+    OUTPUT->scanoutDisabled = true;
+    if (canRetain())
+        return {.success = false, .error = "Blanked scanout can be retained"};
+    OUTPUT->scanoutDisabled = false;
+    OUTPUT->privateScanout  = false;
+    if (canRetain())
+        return {.success = false, .error = "A desktop frame can be retained"};
+    OUTPUT->privateScanout = true;
+
+    MONITOR->invalidatePrivatePresentation();
+    ORIGINAL->events.privatePresented.emit(EPOCH);
+    if (canRetain())
+        return {.success = false, .error = "Stale presentation feedback can authorize retention"};
+
+    return {};
+}
+
+class CRetentionTestDrmBackend : public Aquamarine::IBackendImplementation {
+  public:
+    explicit CRetentionTestDrmBackend(SP<Aquamarine::IBackendImplementation> backend) : m_backend(std::move(backend)) {}
+    Aquamarine::eBackendType type() override {
+        return Aquamarine::AQ_BACKEND_DRM;
+    }
+    bool start() override {
+        return m_backend->start();
+    }
+    std::vector<SP<Aquamarine::SPollFD>> pollFDs() override {
+        return m_backend->pollFDs();
+    }
+    int drmFD() override {
+        return m_backend->drmFD();
+    }
+    bool dispatchEvents() override {
+        return m_backend->dispatchEvents();
+    }
+    uint32_t capabilities() override {
+        return m_backend->capabilities();
+    }
+    void onReady() override {
+        m_backend->onReady();
+    }
+    std::vector<Aquamarine::SDRMFormat> getRenderFormats() override {
+        return m_backend->getRenderFormats();
+    }
+    std::vector<Aquamarine::SDRMFormat> getCursorFormats() override {
+        return m_backend->getCursorFormats();
+    }
+    bool createOutput(const std::string& name) override {
+        return m_backend->createOutput(name);
+    }
+    SP<Aquamarine::IAllocator> preferredAllocator() override {
+        return m_backend->preferredAllocator();
+    }
+    std::vector<SP<Aquamarine::IAllocator>> getAllocators() override {
+        return m_backend->getAllocators();
+    }
+    WP<Aquamarine::IBackendImplementation> getPrimary() override {
+        return m_backend->getPrimary();
+    }
+    int drmRenderNodeFD() override {
+        return m_backend->drmRenderNodeFD();
+    }
+    SP<Aquamarine::IBackendImplementation> m_backend;
+};
+
+class CRetentionTestOutput : public CRecoveryTestOutput {
+  public:
+    CRetentionTestOutput(SP<Aquamarine::IOutput> original, SP<Aquamarine::IBackendImplementation> backend) : CRecoveryTestOutput(original), m_drmBackend(std::move(backend)) {}
+    SP<Aquamarine::IBackendImplementation> getBackend() override {
+        return m_drmBackend;
+    }
+    bool commit() override {
+        ++commits;
+        return CRecoveryTestOutput::commit();
+    }
+    SP<Aquamarine::IBackendImplementation> m_drmBackend;
+    unsigned                               commits = 0;
+};
+
+static SDispatchResult testRetainedSleepDpms() {
+    auto&       locks    = g_pSessionLockManager;
+    const auto& monitors = State::monitorState()->monitors();
+    if (monitors.empty() || locks->forcesOpaqueLock())
+        return {.success = false, .error = "DPMS test requires an unlocked monitor"};
+
+    const auto MONITOR     = monitors.front();
+    const auto ORIGINAL    = MONITOR->m_output;
+    const auto OUTPUT      = makeShared<CRetentionTestOutput>(ORIGINAL, makeShared<CRetentionTestDrmBackend>(ORIGINAL->getBackend()));
+    const auto NAME        = MONITOR->m_name;
+    const auto DPMS        = MONITOR->m_dpmsStatus;
+    const auto OPACITY     = MONITOR->m_dpmsBlackOpacity->value();
+    const auto snapshotEnv = [](const char* name) -> std::optional<std::string> {
+        if (const auto value = getenv(name))
+            return value;
+        return std::nullopt;
+    };
+    const auto  MANAGED       = snapshotEnv("ENZUI_MANAGED_LOCK");
+    const auto  KEEP          = snapshotEnv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT");
+    auto        originalLocks = std::move(locks);
+    CScopeGuard restore([&] {
+        const auto restoreEnv = [](const char* name, const std::optional<std::string>& value) {
+            if (value)
+                setenv(name, value->c_str(), 1);
+            else
+                unsetenv(name);
+        };
+        restoreEnv("ENZUI_MANAGED_LOCK", MANAGED);
+        restoreEnv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT", KEEP);
+        if (locks->m_resumeDrmRecheck)
+            locks->m_resumeDrmRecheck->cancel();
+        locks = std::move(originalLocks);
+        if (MONITOR->m_dpmsRetryTimer)
+            g_pEventLoopManager->removeTimer(std::exchange(MONITOR->m_dpmsRetryTimer, nullptr));
+        MONITOR->m_dpmsBlackOpacity->setCallbackOnEnd(nullptr);
+        MONITOR->m_dpmsBlackOpacity->setValueAndWarp(OPACITY);
+        MONITOR->m_output     = ORIGINAL;
+        MONITOR->m_name       = NAME;
+        MONITOR->m_dpmsStatus = DPMS;
+        MONITOR->invalidatePrivatePresentation();
+    });
+    setenv("ENZUI_MANAGED_LOCK", "1", 1);
+    setenv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT", "1", 1);
+    locks                      = makeUnique<CSessionLockManager>();
+    locks->m_sleepCover        = true;
+    locks->m_preparingForSleep = true;
+    const auto arm             = [&] {
+        MONITOR->m_dpmsBlackOpacity->setCallbackOnEnd(nullptr);
+        MONITOR->m_dpmsBlackOpacity->setValueAndWarp(0.F);
+        MONITOR->m_output       = OUTPUT;
+        MONITOR->m_name         = "eDP-1";
+        MONITOR->m_dpmsStatus   = true;
+        OUTPUT->scanoutDisabled = false;
+        MONITOR->invalidatePrivatePresentation();
+        ORIGINAL->events.privatePresented.emit(MONITOR->m_privateEpoch);
+    };
+
+    arm();
+    if (!MONITOR->canRetainPrivateScanoutForSleep(OUTPUT->getBackend()->type() == Aquamarine::AQ_BACKEND_DRM, true))
+        return {.success = false, .error = "Test requires a confirmed private eDP frame"};
+    MONITOR->setDPMS(false);
+    if (MONITOR->m_dpmsStatus)
+        return {.success = false, .error = "DPMS retained without a mapped lock surface"};
+
+    arm();
+    setenv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT", "true", 1);
+    MONITOR->setDPMS(false);
+    if (MONITOR->m_dpmsStatus)
+        return {.success = false, .error = "DPMS retained with an invalid opt-in"};
+    setenv("ENZUI_SLEEP_KEEP_INTERNAL_SCANOUT", "1", 1);
+
+    arm();
+    locks->m_sleepPreparationStarted = std::chrono::steady_clock::now() - locks->m_privateRecoveryDelay;
+    ORIGINAL->events.scanoutInvalidated.emit();
+    if (MONITOR->privateOrOff())
+        return {.success = false, .error = "Invalidation left the presentation proof in place"};
+    locks->recoverPrivateOutputs();
+    if (OUTPUT->disableAttempts != 1 || !OUTPUT->scanoutDisabled || !MONITOR->privateOrOff())
+        return {.success = false, .error = "Recovery did not blank retained scanout after invalidation"};
+    const auto COMMITS = OUTPUT->commits;
+    MONITOR->m_damage.damageEntire();
+    g_pHyprRenderer->renderMonitor(MONITOR, true);
+    if (OUTPUT->commits != COMMITS || !OUTPUT->scanoutDisabled)
+        return {.success = false, .error = "Rendering re-enabled a blanked output during sleep preparation"};
+
+    arm();
+    const auto EPOCH  = MONITOR->m_privateEpoch;
+    const auto RESUME = std::chrono::steady_clock::now();
+    locks->armPrivateOutputRecovery(RESUME);
+    locks->setPreparingForSleep(false);
+    ORIGINAL->events.privatePresented.emit(EPOCH);
+    if (!MONITOR->m_dpmsStatus || MONITOR->m_privateEpoch == EPOCH || MONITOR->privateOrOff() || !locks->m_privateOutputRecovery ||
+        locks->m_privateRecoveryAt < RESUME + locks->m_privateRecoveryDelay)
+        return {.success = false, .error = "Resume accepted stale proof or failed to arm fresh recovery"};
+    locks->recoverPrivateOutputs();
+    if (OUTPUT->disableAttempts != 2 || !MONITOR->privateOrOff())
+        return {.success = false, .error = "Recovery did not blank resumed output with missing feedback"};
 
     return {};
 }
@@ -1437,6 +1658,8 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     addLuaFn("test_title_bar_pen", [](lua_State* L) { return luaResult(L, ::testTitleBarPen()); });
     addLuaFn("test_private_lock_input", [](lua_State* L) { return luaResult(L, ::testPrivateLockInput()); });
     addLuaFn("test_private_presentation_recovery", [](lua_State* L) { return luaResult(L, ::testPrivatePresentationRecovery()); });
+    addLuaFn("test_retained_sleep_dpms", [](lua_State* L) { return luaResult(L, ::testRetainedSleepDpms()); });
+    addLuaFn("test_retained_sleep_scanout", [](lua_State* L) { return luaResult(L, ::testRetainedSleepScanout()); });
     addLuaFn("test_pinch_delta_scale", ::luaTestPinchDeltaScale);
     addLuaFn("vkb", ::luaVkb);
     addLuaFn("alt", ::luaAlt);
