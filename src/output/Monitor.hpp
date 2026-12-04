@@ -7,6 +7,7 @@
 #include "../helpers/MiscFunctions.hpp"
 #include "../helpers/WLClasses.hpp"
 #include <array>
+#include <chrono>
 #include <span>
 #include "../helpers/AnimatedVariable.hpp"
 #include "../helpers/CMType.hpp"
@@ -111,6 +112,8 @@ namespace Monitor {
         void                        setPrivateScanout(bool enabled);
         void                        invalidatePrivatePresentation();
         bool                        privateOrOff() const;
+        std::optional<std::chrono::steady_clock::time_point> privatePresentationCheck(std::chrono::steady_clock::time_point now, std::chrono::microseconds timeout);
+        bool                                                 privateScanoutRecoveryFailed() const;
         void                        recoverPrivateScanout();
 
         bool                        m_dpmsStatus       = true;
@@ -394,6 +397,8 @@ namespace Monitor {
         WP<Monitor::CMonitorResources>      resources();
 
       private:
+        friend class CMonitorState;
+
         void                updateMatrix();
         Mat3x3              m_projMatrix;
         Mat3x3              m_projOutputMatrix;
@@ -433,5 +438,10 @@ namespace Monitor {
         float m_minLuminance      = -1.0f;
         int   m_maxLuminance      = -1;
         int   m_maxAvgLuminance   = -1;
+
+        // Later submissions in the same epoch cannot postpone recovery if presentation feedback is lost.
+        std::optional<std::chrono::steady_clock::time_point> m_privateFrameSubmittedAt;
+        std::optional<std::chrono::steady_clock::time_point> m_privateFeedbackDispatchUntil;
+        bool                                                 m_privateScanoutRecoveryFailed = false;
     };
 }

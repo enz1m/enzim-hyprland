@@ -451,6 +451,166 @@ static SDispatchResult testPrivateLockInput() {
     return {};
 }
 
+class CRecoveryTestOutput : public Aquamarine::IOutput {
+  public:
+    explicit CRecoveryTestOutput(SP<Aquamarine::IOutput> original) : m_original(std::move(original)) {
+        swapchain      = m_original->swapchain;
+        privateScanout = true;
+        state->setEnabled(true);
+    }
+
+    bool commit() override {
+        if (!privateFrameSerial || !privateFrame)
+            return false;
+        scanoutDisabled = false;
+        return true;
+    }
+
+    bool disableForPrivacy() override {
+        ++disableAttempts;
+        scanoutDisabled = true;
+        return true;
+    }
+
+    bool test() override {
+        return true;
+    }
+    bool pendingPageFlip() override {
+        return false;
+    }
+    bool pendingIdleFrame() override {
+        return false;
+    }
+    SP<Aquamarine::IBackendImplementation> getBackend() override {
+        return m_original->getBackend();
+    }
+    std::vector<Aquamarine::SDRMFormat> getRenderFormats() override {
+        return m_original->getRenderFormats();
+    }
+
+    unsigned disableAttempts = 0;
+
+  private:
+    SP<Aquamarine::IOutput> m_original;
+};
+
+static SDispatchResult testPrivatePresentationRecovery() {
+    auto& locks = g_pSessionLockManager;
+    auto& state = State::monitorState();
+    if (state->monitors().size() < 2 || locks->forcesOpaqueLock())
+        return {.success = false, .error = "Recovery test requires two unlocked outputs"};
+
+    auto       all        = state->m_realMonitors;
+    const auto A          = state->monitors().at(0);
+    const auto B          = state->monitors().at(1);
+    const auto ORIGINAL_A = A->m_output;
+    const auto ORIGINAL_B = B->m_output;
+    const auto GPU_A      = makeShared<CRecoveryTestOutput>(ORIGINAL_A);
+    const auto GPU_B      = makeShared<CRecoveryTestOutput>(ORIGINAL_B);
+    const auto BUFFER_A   = ORIGINAL_A->swapchain->next(nullptr);
+    const auto BUFFER_B   = ORIGINAL_B->swapchain->next(nullptr);
+    ORIGINAL_A->swapchain->rollback();
+    ORIGINAL_B->swapchain->rollback();
+    if (!BUFFER_A || !BUFFER_B)
+        return {.success = false, .error = "Could not acquire recovery test buffers"};
+
+    const bool  DPMS_A  = A->m_dpmsStatus;
+    const bool  DPMS_B  = B->m_dpmsStatus;
+    const bool  HEALTHY = locks->m_logindHealthy;
+    const auto  DELAY   = locks->m_privateRecoveryDelay;
+    CScopeGuard restore([&] {
+        locks->m_sleepCover           = false;
+        locks->m_preparingForSleep    = false;
+        locks->m_logindHealthy        = HEALTHY;
+        locks->m_privateRecoveryDelay = DELAY;
+        locks->m_privateOutputRecovery.reset();
+        A->m_output     = ORIGINAL_A;
+        B->m_output     = ORIGINAL_B;
+        A->m_dpmsStatus = DPMS_A;
+        B->m_dpmsStatus = DPMS_B;
+        A->invalidatePrivatePresentation();
+        B->invalidatePrivatePresentation();
+        state->m_realMonitors = std::move(all);
+    });
+    state->m_realMonitors = {A, B};
+    locks->m_sleepCover   = true;
+    A->m_output           = GPU_A;
+    B->m_output           = GPU_B;
+    A->m_dpmsStatus       = false;
+    B->m_dpmsStatus       = false;
+
+    const auto submit = [](const auto& monitor, const auto& buffer) {
+        monitor->m_output->state->setBuffer(buffer);
+        return monitor->m_state.commitPrivateFrame(monitor->m_privateEpoch, buffer);
+    };
+    A->invalidatePrivatePresentation();
+    B->invalidatePrivatePresentation();
+    GPU_B->scanoutDisabled = true;
+    if (!submit(A, BUFFER_A) || !submit(B, BUFFER_B) || A->m_privateFrameSubmittedAt || !B->m_privateFrameSubmittedAt)
+        return {.success = false, .error = "Only a submission from a confirmed off output should receive grace"};
+
+    locks->recoverPrivateOutputs();
+    if (!A->privateOrOff() || B->privateOrOff() || locks->privateOutputFailed())
+        return {.success = false, .error = "A successful blank must leave the other output pending"};
+
+    if (!submit(A, BUFFER_A) || !A->m_privateFrameSubmittedAt)
+        return {.success = false, .error = "Could not submit a private frame on the blanked output"};
+
+    const auto FIRST = A->m_privateFrameSubmittedAt;
+    if (!submit(A, BUFFER_A) || A->m_privateFrameSubmittedAt != FIRST)
+        return {.success = false, .error = "A second frame extended the first submission's grace period"};
+
+    const auto OLD_A             = A->m_privateEpoch;
+    const auto OLD_B             = B->m_privateEpoch;
+    A->m_privateFrameSubmittedAt = std::chrono::steady_clock::now() - DELAY * 2;
+    locks->recoverPrivateOutputs();
+    if (A->m_privateEpoch != OLD_A || B->m_privateEpoch != OLD_B || !A->m_privateFeedbackDispatchUntil)
+        return {.success = false, .error = "Recovery discarded staggered feedback before the backend could dispatch it"};
+
+    ORIGINAL_A->events.privatePresented.emit(OLD_A);
+    if (!A->privateOrOff())
+        return {.success = false, .error = "The queued feedback did not confirm the first output"};
+
+    ORIGINAL_B->events.scanoutInvalidated.emit();
+    ORIGINAL_B->events.privatePresented.emit(OLD_B);
+    if (B->privateOrOff() || B->m_privateFrameSubmittedAt)
+        return {.success = false, .error = "Invalidation accepted stale feedback or retained its grace"};
+
+    GPU_B->scanoutDisabled = true;
+    if (!submit(B, BUFFER_B))
+        return {.success = false, .error = "Could not submit after invalidation"};
+    B->m_privateFrameSubmittedAt = std::chrono::steady_clock::now() - DELAY * 2;
+    locks->recoverPrivateOutputs();
+    if (!B->m_privateFeedbackDispatchUntil)
+        return {.success = false, .error = "The backend did not get a chance to dispatch expired feedback"};
+    B->m_privateFeedbackDispatchUntil = std::chrono::steady_clock::now();
+    locks->recoverPrivateOutputs();
+    if (!B->privateOrOff() || GPU_B->disableAttempts != 1)
+        return {.success = false, .error = "Missing feedback kept the output awake after the bounded retry"};
+
+    locks->setSleepInhibitorLimit(600'000);
+    locks->setPreparingForSleep(true);
+    const auto START    = locks->m_sleepPreparationStarted;
+    const auto DEADLINE = START + locks->m_privateRecoveryDelay;
+    locks->setPreparingForSleep(true);
+    if (locks->m_sleepPreparationStarted != START || locks->m_privateRecoveryAt > DEADLINE)
+        return {.success = false, .error = "A repeated sleep notification moved the blanking deadline"};
+
+    for (int i = 0; i < 4; ++i) {
+        ORIGINAL_B->events.scanoutInvalidated.emit();
+        GPU_B->scanoutDisabled = true;
+        if (!submit(B, BUFFER_B) || locks->m_privateRecoveryAt > DEADLINE)
+            return {.success = false, .error = "A new scanout epoch moved the sleep deadline"};
+    }
+
+    locks->m_sleepPreparationStarted -= locks->m_privateRecoveryDelay;
+    locks->recoverPrivateOutputs();
+    if (GPU_A->disableAttempts != 1 || GPU_B->disableAttempts != 2 || !locks->sleepCoverReady() || locks->privateOutputFailed())
+        return {.success = false, .error = "The sleep deadline did not blank an output with missing feedback"};
+
+    return {};
+}
+
 class CKeyboardEventRecorder : public IKeyboardEventHandler {
   public:
     struct SEvent {
@@ -1276,6 +1436,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     addLuaFn("test_title_bar_touch", [](lua_State* L) { return luaResult(L, ::testTitleBarTouch()); });
     addLuaFn("test_title_bar_pen", [](lua_State* L) { return luaResult(L, ::testTitleBarPen()); });
     addLuaFn("test_private_lock_input", [](lua_State* L) { return luaResult(L, ::testPrivateLockInput()); });
+    addLuaFn("test_private_presentation_recovery", [](lua_State* L) { return luaResult(L, ::testPrivatePresentationRecovery()); });
     addLuaFn("test_pinch_delta_scale", ::luaTestPinchDeltaScale);
     addLuaFn("vkb", ::luaVkb);
     addLuaFn("alt", ::luaAlt);

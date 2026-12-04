@@ -2311,6 +2311,9 @@ void CMonitor::setPrivateScanout(bool enabled) {
 void CMonitor::invalidatePrivatePresentation() {
     ++m_privateEpoch;
     m_presentedPrivateEpoch = 0;
+    m_privateFrameSubmittedAt.reset();
+    m_privateFeedbackDispatchUntil.reset();
+    m_privateScanoutRecoveryFailed = false;
     m_damage.damageEntire();
     if (g_pSessionLockManager && m_output && m_output->privateScanout)
         g_pSessionLockManager->schedulePrivateOutputRecovery();
@@ -2320,13 +2323,33 @@ bool CMonitor::privateOrOff() const {
     return !m_output || m_output->nonDesktop || m_output->scanoutDisabled || (m_output->privateScanout && m_presentedPrivateEpoch == m_privateEpoch);
 }
 
+std::optional<std::chrono::steady_clock::time_point> CMonitor::privatePresentationCheck(std::chrono::steady_clock::time_point now, std::chrono::microseconds timeout) {
+    if (!m_privateFrameSubmittedAt)
+        return std::nullopt;
+    const auto DEADLINE = *m_privateFrameSubmittedAt + timeout;
+    if (now < DEADLINE)
+        return DEADLINE;
+
+    // Another output can block the loop while this output's feedback is already readable.
+    if (!m_privateFeedbackDispatchUntil)
+        m_privateFeedbackDispatchUntil = now + std::chrono::milliseconds(1);
+    if (now < *m_privateFeedbackDispatchUntil)
+        return m_privateFeedbackDispatchUntil;
+    return std::nullopt;
+}
+
+bool CMonitor::privateScanoutRecoveryFailed() const {
+    return m_privateScanoutRecoveryFailed && !privateOrOff();
+}
+
 void CMonitor::recoverPrivateScanout() {
     if (!m_output->canConfirmPrivatePresentation())
         LOG(Log::WARN, "Output {} requires host presentation feedback for managed locking", m_name);
 
     m_commitCoordinator->cancelPending();
     invalidatePrivatePresentation();
-    if (m_output->disableForPrivacy() && m_enabled && m_dpmsStatus) {
+    m_privateScanoutRecoveryFailed = !m_output->disableForPrivacy();
+    if (!m_privateScanoutRecoveryFailed && m_enabled && m_dpmsStatus) {
         m_output->state->setEnabled(true);
         scheduleFrame();
     }
@@ -2731,7 +2754,12 @@ bool CMonitorState::commitPrivateFrame(uint64_t serial, const SP<Aquamarine::IBu
         output->privateFrame.reset();
         output->privateFrameSerial = 0;
     });
-    return output->commit();
+    const bool  wasOff    = output->scanoutDisabled;
+    const bool  submitted = output->commit();
+    // A blocking modeset can outlast the recovery timer before the compositor can dispatch its presentation event.
+    if (submitted && wasOff && serial == m_owner->m_privateEpoch && !m_owner->m_privateFrameSubmittedAt)
+        m_owner->m_privateFrameSubmittedAt = std::chrono::steady_clock::now();
+    return submitted;
 }
 
 bool CMonitorState::test() {

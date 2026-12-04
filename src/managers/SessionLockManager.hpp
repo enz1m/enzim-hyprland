@@ -113,9 +113,12 @@ class CSessionLockManager {
     bool                                  privateOutputsReady() const;
     SP<CEventLoopTimer>                   m_privateOutputRecovery;
     std::chrono::microseconds             m_privateRecoveryDelay = std::chrono::milliseconds(350);
-    bool                                  m_privateOutputFailed  = false;
+    std::chrono::steady_clock::time_point m_privateRecoveryAt;
+    std::chrono::steady_clock::time_point m_sleepPreparationStarted;
     std::chrono::steady_clock::time_point m_sleepRequestExpires;
 
+    void                                  armPrivateOutputRecovery(std::chrono::steady_clock::time_point at);
+    void                                  recoverPrivateOutputs();
     void                                  secureSeat();
     void                                  updateLockOutputs();
 

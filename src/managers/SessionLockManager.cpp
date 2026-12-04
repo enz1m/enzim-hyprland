@@ -327,7 +327,7 @@ bool CSessionLockManager::needsLocker() const {
 }
 
 bool CSessionLockManager::privateOutputFailed() const {
-    return m_privateOutputFailed && !privateOutputsReady();
+    return std::ranges::any_of(State::monitorState()->allMonitors(), [](const auto& monitor) { return monitor->privateScanoutRecoveryFailed(); });
 }
 
 void CSessionLockManager::reserveSleepCover() {
@@ -335,39 +335,67 @@ void CSessionLockManager::reserveSleepCover() {
 }
 
 void CSessionLockManager::setSleepInhibitorLimit(uint64_t microseconds) {
-    // Leave time for backend completion before logind's delay inhibitor expires.
-    m_privateRecoveryDelay = std::chrono::microseconds(std::clamp<uint64_t>(microseconds / 2, 1'000, 350'000));
-    if (m_preparingForSleep && m_privateOutputRecovery)
-        m_privateOutputRecovery->updateTimeout(m_privateRecoveryDelay);
+    // Reserve at least half the inhibitor interval for disabling outputs.
+    m_privateRecoveryDelay = std::chrono::microseconds(std::min<uint64_t>(microseconds / 2, 350'000));
+    if (m_preparingForSleep)
+        armPrivateOutputRecovery(m_sleepPreparationStarted + m_privateRecoveryDelay);
 }
 
 void CSessionLockManager::schedulePrivateOutputRecovery() {
-    if (!forcesOpaqueLock() || m_privateOutputRecovery)
+    if (forcesOpaqueLock())
+        armPrivateOutputRecovery(std::chrono::steady_clock::now() + m_privateRecoveryDelay);
+}
+
+void CSessionLockManager::armPrivateOutputRecovery(std::chrono::steady_clock::time_point at) {
+    if (m_privateOutputRecovery && at >= m_privateRecoveryAt)
         return;
 
-    m_privateOutputRecovery = makeShared<CEventLoopTimer>(
-        m_privateRecoveryDelay,
-        [this](auto, auto) {
-            m_privateOutputRecovery.reset();
-            if (!forcesOpaqueLock() || privateOutputsReady())
-                return;
+    m_privateRecoveryAt = at;
+    const auto TIMEOUT  = std::max(std::chrono::steady_clock::duration::zero(), at - std::chrono::steady_clock::now());
+    if (m_privateOutputRecovery) {
+        m_privateOutputRecovery->updateTimeout(TIMEOUT);
+        return;
+    }
 
-            for (const auto& monitor : State::monitorState()->allMonitors()) {
-                if (!monitor->privateOrOff())
-                    monitor->recoverPrivateScanout();
-            }
-
-            if (privateOutputsReady()) {
-                maybeAcknowledgePrivateLock();
-                return;
-            }
-
-            if (!std::exchange(m_privateOutputFailed, true))
-                LOG(Log::ERR, "Session lock cannot yet confirm private presentation or output disable");
-            schedulePrivateOutputRecovery();
-        },
-        nullptr);
+    m_privateOutputRecovery = makeShared<CEventLoopTimer>(TIMEOUT, [this](auto, auto) { recoverPrivateOutputs(); }, nullptr);
     g_pEventLoopManager->addTimer(m_privateOutputRecovery);
+}
+
+void CSessionLockManager::recoverPrivateOutputs() {
+    m_privateOutputRecovery.reset();
+    if (!forcesOpaqueLock() || privateOutputsReady())
+        return;
+
+    const auto NOW  = std::chrono::steady_clock::now();
+    auto       next = NOW + std::max(m_privateRecoveryDelay, std::chrono::microseconds(1'000));
+    if (m_preparingForSleep) {
+        const auto DEADLINE = m_sleepPreparationStarted + m_privateRecoveryDelay;
+        if (NOW < DEADLINE) {
+            armPrivateOutputRecovery(DEADLINE);
+            return;
+        }
+    }
+
+    const bool ALREADY_FAILED = privateOutputFailed();
+    for (const auto& monitor : State::monitorState()->allMonitors()) {
+        if (monitor->privateOrOff())
+            continue;
+        if (!m_preparingForSleep) {
+            if (const auto check = monitor->privatePresentationCheck(NOW, m_privateRecoveryDelay)) {
+                next = std::min(next, *check);
+                continue;
+            }
+        }
+        monitor->recoverPrivateScanout();
+    }
+
+    if (privateOutputsReady()) {
+        maybeAcknowledgePrivateLock();
+        return;
+    }
+    if (!ALREADY_FAILED && privateOutputFailed())
+        LOG(Log::ERR, "Session lock cannot yet confirm private presentation or output disable");
+    armPrivateOutputRecovery(next);
 }
 
 void CSessionLockManager::maybeAcknowledgePrivateLock() {
@@ -419,8 +447,7 @@ void CSessionLockManager::armSleepCover() {
     if (m_sleepCover)
         return;
 
-    m_sleepCover          = true;
-    m_privateOutputFailed = false;
+    m_sleepCover = true;
     ++m_coverGeneration;
     if (!isSessionLocked()) {
         PROTO::sessionLock->forceLock();
@@ -437,10 +464,11 @@ void CSessionLockManager::setPreparingForSleep(bool preparing) {
     const bool wasPreparing = std::exchange(m_preparingForSleep, preparing);
     if (preparing) {
         m_sleepRequestExpires = {};
-        if (m_privateOutputRecovery)
-            m_privateOutputRecovery->updateTimeout(m_privateRecoveryDelay);
+        if (!wasPreparing)
+            m_sleepPreparationStarted = std::chrono::steady_clock::now();
         m_logindHealthy = false;
         armSleepCover();
+        armPrivateOutputRecovery(m_sleepPreparationStarted + m_privateRecoveryDelay);
     } else if (wasPreparing) {
         for (const auto& monitor : State::monitorState()->monitors()) {
             monitor->setDPMS(true);
