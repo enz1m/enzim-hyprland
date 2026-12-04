@@ -150,6 +150,7 @@ void CMonitor::onConnect(bool noRule) {
             return;
         m_presentedPrivateEpoch = serial;
         g_pSessionLockManager->maybeAcknowledgePrivateLock();
+        g_pSessionLockManager->onPrivateFramePresented(m_id);
     });
     m_listeners.commitResult = m_output->events.commitResult.listen([this](const Aquamarine::IOutput::SCommitResult& result) { m_commitCoordinator->onCommitResult(result); });
     m_listeners.needsFrame   = m_output->events.needsFrame.listen([this] { scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_NEEDS_FRAME); });

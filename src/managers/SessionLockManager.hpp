@@ -85,6 +85,7 @@ class CSessionLockManager {
     void                    armSleepCover();
     void                    setPreparingForSleep(bool);
     void                    maybeAcknowledgePrivateLock();
+    void                    onPrivateFramePresented(uint64_t monitor);
 
     void                    forceUnlock();
     void                    forceLock();
@@ -112,6 +113,7 @@ class CSessionLockManager {
     bool                                  m_preparingForSleep = false;
     bool                                  privateOutputsReady() const;
     SP<CEventLoopTimer>                   m_privateOutputRecovery;
+    SP<CEventLoopTimer>                   m_resumeDrmRecheck;
     std::chrono::microseconds             m_privateRecoveryDelay = std::chrono::milliseconds(350);
     std::chrono::steady_clock::time_point m_privateRecoveryAt;
     std::chrono::steady_clock::time_point m_sleepPreparationStarted;

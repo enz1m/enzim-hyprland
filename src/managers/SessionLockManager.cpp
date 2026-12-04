@@ -463,6 +463,10 @@ void CSessionLockManager::armSleepCover() {
 void CSessionLockManager::setPreparingForSleep(bool preparing) {
     const bool wasPreparing = std::exchange(m_preparingForSleep, preparing);
     if (preparing) {
+        if (m_resumeDrmRecheck) {
+            m_resumeDrmRecheck->cancel();
+            m_resumeDrmRecheck.reset();
+        }
         m_sleepRequestExpires = {};
         if (!wasPreparing)
             m_sleepPreparationStarted = std::chrono::steady_clock::now();
@@ -474,7 +478,22 @@ void CSessionLockManager::setPreparingForSleep(bool preparing) {
             monitor->setDPMS(true);
             monitor->scheduleFrame();
         }
+        // Reconcile cards that had no output commit or hotplug. Let a private
+        // frame reach the panel before probing external sinks when possible.
+        m_resumeDrmRecheck = makeShared<CEventLoopTimer>(std::chrono::seconds(3),
+            [this](auto, auto) {
+                m_resumeDrmRecheck.reset();
+                g_pCompositor->m_aqBackend->recheckDrmOutputsAfterResume();
+            }, nullptr);
+        g_pEventLoopManager->addTimer(m_resumeDrmRecheck);
     }
+}
+
+void CSessionLockManager::onPrivateFramePresented(uint64_t monitor) {
+    constexpr auto DELAY = std::chrono::milliseconds(25);
+    if (m_resumeDrmRecheck && m_resumeDrmRecheck->leftUs() > std::chrono::duration_cast<std::chrono::microseconds>(DELAY).count() &&
+        getSessionLockSurfaceForMonitor(monitor))
+        m_resumeDrmRecheck->updateTimeout(DELAY);
 }
 
 void CSessionLockManager::onNewSessionLock(SP<CSessionLock> pLock) {
