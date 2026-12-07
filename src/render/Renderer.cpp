@@ -43,6 +43,7 @@
 #include "../output/Monitor.hpp"
 #include "../output/OutputCommitCoordinator.hpp"
 #include "../state/MonitorState.hpp"
+#include "../helpers/OutputPower.hpp"
 #include "../state/WorkspaceState.hpp"
 #include "macros.hpp"
 #include "pass/TexPassElement.hpp"
@@ -86,9 +87,15 @@ extern "C" {
 #include <xf86drm.h>
 }
 
+static constexpr auto CURSOR_TICK = std::chrono::milliseconds(500);
+
+// Hides the cursor once its inactivity timeout has passed.
 static int cursorTicker(void* data) {
     g_pHyprRenderer->ensureCursorRenderingMode();
-    wl_event_source_timer_update(g_pHyprRenderer->m_cursorTicker, 500);
+    // Input shows the cursor at once; only the inactivity timeout needs this tick, and no
+    // cursor is visible while every output is off.
+    const bool dark = OutputPower::allOff(State::monitorState()->monitors());
+    wl_event_source_timer_update(g_pHyprRenderer->m_cursorTicker, OutputPower::checkInterval(CURSOR_TICK, dark).count());
     return 0;
 }
 
@@ -178,13 +185,21 @@ IHyprRenderer::IHyprRenderer() {
         });
     });
 
+    // The tick slows down while every output is off; return to the lit cadence on wake.
+    static auto P5 = Event::bus()->m_events.monitor.dpmsChanged.listen([this](PHLMONITOR mon) {
+        if (!mon || !mon->m_dpmsStatus || !m_cursorTicker)
+            return;
+        ensureCursorRenderingMode();
+        wl_event_source_timer_update(m_cursorTicker, CURSOR_TICK.count());
+    });
+
     static auto P4 = Event::bus()->m_events.window.updateRules.listen([&](PHLWINDOW window) {
         if (window->m_ruleApplicator->renderUnfocused().valueOrDefault())
             addWindowToRenderUnfocused(window);
     });
 
     m_cursorTicker = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, cursorTicker, nullptr);
-    wl_event_source_timer_update(m_cursorTicker, 500);
+    wl_event_source_timer_update(m_cursorTicker, CURSOR_TICK.count());
 
     m_renderUnfocusedTimer = makeShared<CEventLoopTimer>(
         std::nullopt,

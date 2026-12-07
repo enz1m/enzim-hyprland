@@ -168,6 +168,7 @@ namespace Event {
                 Event<PHLMONITOR> removed; // disconnected (disabled)
                 Event<PHLMONITOR> preCommit;
                 Event<PHLMONITOR> focused;
+                Event<PHLMONITOR> dpmsChanged;
 
                 Event<>           layoutChanged;
             } monitor;

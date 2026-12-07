@@ -11,6 +11,9 @@
 #include "../i18n/Engine.hpp"
 #include "../event/EventBus.hpp"
 #include "../workspace/query/Query.hpp"
+#include "../state/MonitorState.hpp"
+#include "../output/Monitor.hpp"
+#include "../helpers/OutputPower.hpp"
 
 using namespace Hyprutils::OS;
 
@@ -69,6 +72,13 @@ CANRManager::CANRManager() {
             std::erase(m_data, DATA);
     });
 
+    // Resume pings at the normal cadence as soon as an output wakes, not at the end of the
+    // longer interval armed while everything was off.
+    static auto P2 = Event::bus()->m_events.monitor.dpmsChanged.listen([this](PHLMONITOR mon) {
+        if (mon && mon->m_dpmsStatus)
+            m_timer->updateTimeout(TIMER_TIMEOUT);
+    });
+
     m_timer->updateTimeout(TIMER_TIMEOUT);
 }
 
@@ -76,8 +86,10 @@ void CANRManager::onTick() {
     static auto PENABLEANR    = CConfigValue<Config::INTEGER>("misc:enable_anr_dialog");
     static auto PANRTHRESHOLD = CConfigValue<Config::INTEGER>("misc:anr_missed_pings");
 
-    if (!*PENABLEANR) {
-        m_timer->updateTimeout(TIMER_TIMEOUT * 10);
+    // Nobody sees the dialog while every output is off, so clients are not pinged then.
+    const bool dark = OutputPower::allOff(State::monitorState()->monitors());
+    if (!*PENABLEANR || dark) {
+        m_timer->updateTimeout(OutputPower::checkInterval(TIMER_TIMEOUT, true));
         return;
     }
 

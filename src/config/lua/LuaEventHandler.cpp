@@ -131,6 +131,8 @@ CLuaEventHandler::CLuaEventHandler(lua_State* L) : m_lua(L) {
     m_listeners.push_back(bus()->m_events.monitor.added.listen([this](PHLMONITOR mon) { dispatch("monitor.added", 1, [&](lua_State* L) { CLuaMonitor::push(L, mon); }); }));
     m_listeners.push_back(bus()->m_events.monitor.removed.listen([this](PHLMONITOR mon) { dispatch("monitor.removed", 1, [&](lua_State* L) { CLuaMonitor::push(L, mon); }); }));
     m_listeners.push_back(bus()->m_events.monitor.focused.listen([this](PHLMONITOR mon) { dispatch("monitor.focused", 1, [&](lua_State* L) { CLuaMonitor::push(L, mon); }); }));
+    m_listeners.push_back(
+        bus()->m_events.monitor.dpmsChanged.listen([this](PHLMONITOR mon) { dispatch("monitor.dpms_changed", 1, [&](lua_State* L) { CLuaMonitor::push(L, mon); }); }));
     m_listeners.push_back(bus()->m_events.monitor.layoutChanged.listen([this] { dispatch("monitor.layout_changed", 0, [](lua_State* L) {}); }));
 
     m_listeners.push_back(bus()->m_events.workspace.active.listen([this](PHLWORKSPACE ws) { dispatch("workspace.active", 1, [&](lua_State* L) { CLuaWorkspace::push(L, ws); }); }));
@@ -300,6 +302,7 @@ std::unordered_set<std::string> CLuaEventHandler::knownEvents() {
         "monitor.added",
         "monitor.removed",
         "monitor.focused",
+        "monitor.dpms_changed",
         "monitor.layout_changed",
         "workspace.active",
         "workspace.special_active",

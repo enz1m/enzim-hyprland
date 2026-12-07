@@ -2382,6 +2382,7 @@ void CMonitor::setDPMS(bool on) {
     if (m_output && m_output->privateScanout && on)
         invalidatePrivatePresentation();
     m_events.dpmsChanged.emit();
+    Event::bus()->m_events.monitor.dpmsChanged.emit(m_self.lock());
 
     if (on) {
         // enable the monitor. Wait for the frame to be presented, then begin animation
