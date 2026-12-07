@@ -130,6 +130,23 @@ void CMonitorRuleManager::scheduleReload() {
     m_reloadScheduled = true;
 }
 
+void CMonitorRuleManager::reloadSoon() {
+    scheduleReload();
+
+    if (m_reloadSoonPending)
+        return;
+
+    m_reloadSoonPending = true;
+    g_pEventLoopManager->doLater([this] {
+        m_reloadSoonPending = false;
+
+        // An idle or powered-off output may not render for a long time. Rendering is
+        // skipped without an active session, so that case still waits for a frame.
+        if (m_reloadScheduled && g_pCompositor->m_sessionActive)
+            ensureMonitorStatus();
+    });
+}
+
 void CMonitorRuleManager::ensureMonitorStatus() {
     std::vector<PHLMONITOR>       monsForRefresh;
 

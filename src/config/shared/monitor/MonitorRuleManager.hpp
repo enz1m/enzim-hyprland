@@ -18,6 +18,8 @@ namespace Config {
         void                             add(CMonitorRule&&);
 
         void                             scheduleReload();
+        // Also reloads on the next event loop iteration, so the result does not wait for a frame.
+        void                             reloadSoon();
 
         void                             ensureMonitorStatus();
         void                             ensureVRR(PHLMONITOR pMonitor = nullptr);
@@ -32,7 +34,8 @@ namespace Config {
 
       private:
         std::vector<CMonitorRule> m_rules;
-        bool                      m_reloadScheduled = false;
+        bool                      m_reloadScheduled   = false;
+        bool                      m_reloadSoonPending = false;
 
         struct {
             CHyprSignalListener preChecksRender;

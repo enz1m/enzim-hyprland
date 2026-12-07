@@ -417,7 +417,8 @@ bool COutputConfiguration::applyTestConfiguration(bool test) {
         m_owner->m_monitorStates[PMONITOR->m_name] = newState;
     }
 
-    Config::monitorRuleMgr()->scheduleReload();
+    // The success event is sent once the rules are applied.
+    Config::monitorRuleMgr()->reloadSoon();
     LOG(Log::DEBUG, "Saved configuration");
 
     return true;
