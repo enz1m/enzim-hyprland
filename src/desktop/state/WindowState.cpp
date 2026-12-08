@@ -127,7 +127,11 @@ void CWindowState::moveToBottom(PHLWINDOW w) {
 }
 
 void CWindowState::clear() {
+    // Destroying a view runs hooks that may list views again, so they must
+    // already be gone from the list.
+    auto views = std::move(m_windows);
     m_windows.clear();
+    views.clear();
 }
 
 UP<CWindowState>& Desktop::windowState() {

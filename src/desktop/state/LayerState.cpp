@@ -25,7 +25,11 @@ void CLayerState::removeSafe(PHLLS ls) {
 }
 
 void CLayerState::clear() {
+    // Destroying a view runs hooks that may list views again, so they must
+    // already be gone from the list.
+    auto views = std::move(m_layers);
     m_layers.clear();
+    views.clear();
 }
 
 UP<CLayerState>& Desktop::layerState() {

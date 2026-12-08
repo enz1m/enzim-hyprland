@@ -41,6 +41,9 @@ namespace {
 }
 
 static bool windowMatchesQuery(const PHLWINDOW& w, const SWindowQuery& query) {
+    if (!w)
+        return false;
+
     if (query.monitor) {
         const auto mon = w->m_monitor.lock();
         if (mon != *query.monitor)
