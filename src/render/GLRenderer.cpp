@@ -1,7 +1,9 @@
 #include "GLRenderer.hpp"
 #include "decorations/CHyprInnerGlowDecoration.hpp"
+#include <aquamarine/backend/Backend.hpp>
 #include <aquamarine/output/Output.hpp>
 #include "../config/ConfigValue.hpp"
+#include "../helpers/env/Env.hpp"
 #include "../pointer/cursor/CursorManager.hpp"
 #include "../pointer/PointerManager.hpp"
 #include "../protocols/SessionLock.hpp"
@@ -118,8 +120,26 @@ void CHyprGLRenderer::endRender(const std::function<void()>& renderingDoneCallba
     if (m_renderMode == RENDER_MODE_FULL_FAKE)
         return;
 
-    if (m_renderMode == RENDER_MODE_NORMAL)
+    if (m_renderMode == RENDER_MODE_NORMAL) {
+        if (!PMONITOR->m_renderingInitPassed && Env::envEnabled("ENZUI_KEEP_INITIAL_SCANOUT") &&
+            PMONITOR->m_output->getBackend()->type() == Aquamarine::AQ_BACKEND_DRM) {
+            if (PMONITOR->m_forceFullFrames > 0) {
+                static auto BACKGROUNDCOLOR = CConfigValue<Config::INTEGER>("misc:background_color");
+                const auto  COLOR           = CHyprColor(*BACKGROUNDCOLOR);
+                const float CHANNELS[]      = {float(COLOR.r), float(COLOR.g), float(COLOR.b), 1.F};
+                // Fill each startup buffer before it can replace the prior scanout.
+                m_currentRenderbuffer->bind();
+                const auto SCISSORED = glIsEnabled(GL_SCISSOR_TEST);
+                glDisable(GL_SCISSOR_TEST);
+                glClearBufferfv(GL_COLOR, 0, CHANNELS);
+                if (SCISSORED)
+                    glEnable(GL_SCISSOR_TEST);
+            } else {
+                PMONITOR->m_renderingInitPassed = true;
+            }
+        }
         PMONITOR->m_output->state->setBuffer(m_currentBuffer);
+    }
 
     if (!explicitSyncSupported()) {
         LOG(Log::TRACE, "renderer: Explicit sync unsupported, falling back to implicit in endRender");
