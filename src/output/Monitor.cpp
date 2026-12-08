@@ -9,6 +9,8 @@
 #include "../protocols/ColorManagement.hpp"
 #include "../Compositor.hpp"
 #include "../config/ConfigValue.hpp"
+#include "../config/supplementary/executor/Executor.hpp"
+#include "../helpers/env/Env.hpp"
 #include "../config/shared/monitor/MonitorRuleManager.hpp"
 #include "../config/shared/workspace/WorkspaceRuleManager.hpp"
 #include "../config/shared/animation/AnimationTree.hpp"
@@ -62,6 +64,7 @@
 #include <hyprutils/string/String.hpp>
 #include <hyprutils/utils/ScopeGuard.hpp>
 #include <cstring>
+#include <utility>
 #include <climits>
 #include <optional>
 #include <ranges>
@@ -175,6 +178,12 @@ void CMonitor::onConnect(bool noRule) {
         if (!event.presented) {
             m_damage.damageEntire();
             return;
+        }
+
+        if (m_output->getBackend()->type() == Aquamarine::AQ_BACKEND_DRM) {
+            static bool plymouthHandoffPending = Env::envEnabled("ENZUI_PLYMOUTH_HANDOFF");
+            if (std::exchange(plymouthHandoffPending, false))
+                Config::Supplementary::executor()->spawn("/usr/bin/sudo -n /usr/bin/plymouth quit");
         }
 
         if (m_pendingDpmsAnimation) {
