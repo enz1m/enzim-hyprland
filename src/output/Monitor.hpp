@@ -49,7 +49,7 @@ namespace Monitor {
         CMonitorState(CMonitor* owner);
         ~CMonitorState() = default;
 
-        bool commit();
+        bool commit(bool frameReady = false);
         bool commitPrivateFrame(uint64_t serial, const SP<Aquamarine::IBuffer>& buffer);
         bool test();
         bool updateSwapchain();
@@ -59,7 +59,9 @@ namespace Monitor {
       private:
         void      ensureBufferPresent();
 
-        CMonitor* m_owner = nullptr;
+        CMonitor* m_owner                = nullptr;
+        bool      m_waitingForFirstFrame = true;
+        bool      m_firstFrameScheduled = false;
     };
 
     class CMonitor : public IMonitorQueryable, public IMonitorArrangeable {

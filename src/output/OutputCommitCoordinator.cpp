@@ -132,7 +132,7 @@ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submitSynchron
     auto commit = [&] {
         if (frame.coverGeneration)
             return m_monitor->m_state.commitPrivateFrame(frame.coverGeneration, frame.privateBuffer);
-        return frame.kind == FRAME_DIRECT_SCANOUT ? m_monitor->m_output->commit() : m_monitor->m_state.commit();
+        return frame.kind == FRAME_DIRECT_SCANOUT ? m_monitor->m_output->commit() : m_monitor->m_state.commit(true);
     };
     bool ok = commit();
     if (!ok && frame.kind == FRAME_COMPOSED && m_monitor->m_inFence.isValid()) {

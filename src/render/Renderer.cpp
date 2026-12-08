@@ -1,6 +1,7 @@
 #include "Renderer.hpp"
 #include "../Compositor.hpp"
 #include "../helpers/math/Math.hpp"
+#include "../helpers/env/Env.hpp"
 #include <algorithm>
 #include <aquamarine/output/Output.hpp>
 #include <cmath>
@@ -1726,8 +1727,10 @@ void IHyprRenderer::renderLockscreen(PHLMONITOR pMonitor, const Time::steady_tp&
 }
 
 void IHyprRenderer::renderSessionLockPrimer(PHLMONITOR pMonitor) {
+    static auto BACKGROUNDCOLOR = CConfigValue<Config::INTEGER>("misc:background_color");
     CRectPassElement::SRectData data;
-    data.color = CHyprColor(0, 0, 0, 1.f);
+    // The kiosk can show its public background color while keeping the lock opaque.
+    data.color = Env::envEnabled("AQ_DRM_RETAIN_SCANOUT") ? CHyprColor(*BACKGROUNDCOLOR).modifyA(1.F) : CHyprColor(0, 0, 0, 1.F);
     data.box   = CBox{{}, pMonitor->m_transformedSize};
 
     m_renderPass.add(makeUnique<CRectPassElement>(data));

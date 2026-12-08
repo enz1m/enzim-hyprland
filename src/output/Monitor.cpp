@@ -2735,7 +2735,7 @@ void CMonitorState::ensureBufferPresent() {
     m_owner->m_output->swapchain->rollback(); // restore the counter, don't advance the swapchain
 }
 
-bool CMonitorState::commit() {
+bool CMonitorState::commit(bool frameReady) {
     const auto& output = m_owner->m_output;
     if (!output)
         return false;
@@ -2752,11 +2752,29 @@ bool CMonitorState::commit() {
     if (!updateSwapchain())
         return false;
 
+    if (!frameReady && m_waitingForFirstFrame && output->state->state().enabled && output->getBackend()->type() == Aquamarine::AQ_BACKEND_DRM &&
+        Env::envEnabled("ENZUI_KEEP_INITIAL_SCANOUT")) {
+        if (!m_firstFrameScheduled) {
+            m_firstFrameScheduled = true;
+            g_pEventLoopManager->doLater([weakMonitor = m_owner->m_self] {
+                if (auto monitor = weakMonitor.lock(); monitor && monitor->m_enabled) {
+                    g_pHyprRenderer->renderMonitor(monitor);
+                    // Fall back to the regular modeset if a frame was unavailable.
+                    if (std::exchange(monitor->m_state.m_waitingForFirstFrame, false))
+                        monitor->m_state.commit();
+                }
+            });
+        }
+        return true;
+    }
+
     Event::bus()->m_events.monitor.preCommit.emit(m_owner->m_self.lock());
 
     ensureBufferPresent();
 
     bool ret = m_owner->m_output->commit();
+    if (ret && frameReady)
+        m_waitingForFirstFrame = false;
     return ret;
 }
 
@@ -2782,6 +2800,8 @@ bool CMonitorState::commitPrivateFrame(uint64_t serial, const SP<Aquamarine::IBu
     });
     const bool  wasOff    = output->scanoutDisabled;
     const bool  submitted = output->commit();
+    if (submitted)
+        m_waitingForFirstFrame = false;
     // A blocking modeset can outlast the recovery timer before the compositor can dispatch its presentation event.
     if (submitted && wasOff && serial == m_owner->m_privateEpoch && !m_owner->m_privateFrameSubmittedAt)
         m_owner->m_privateFrameSubmittedAt = std::chrono::steady_clock::now();
