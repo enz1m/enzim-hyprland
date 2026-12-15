@@ -706,7 +706,7 @@ namespace EnzuiAdmission {
     static const CFileDescriptor& sessionSettingsImage() {
         static const CFileDescriptor IMAGE = [] {
             std::stringstream list(setting("ENZUI_CONTROL_EXES"));
-            const auto        settings = std::filesystem::path(setting("ENZUI_SHELL_EXE")).parent_path() / "enzui-settings";
+            const auto        settings = std::filesystem::path(setting("ENZUI_SHELL_EXE")).parent_path() / "enzimos-settings";
             std::string       path;
             while (std::getline(list, path, ':')) {
                 if (settings.is_absolute() && path == settings.native())
