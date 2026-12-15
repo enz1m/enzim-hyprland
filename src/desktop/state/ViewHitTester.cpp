@@ -66,13 +66,13 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
             return !backend.traits().overrideRedirect || !surface || surface->m_current.inputIsInfinite || !surface->m_current.input.empty();
         }
         const auto& id = w->backend().metadata().appID;
-        const bool shell = id == "dev.enzui.Desktop" || id == "dev.enzui.Sidebar" ||
-            id == "dev.enzui.SidebarBacking" || id == "dev.enzui.ControlCenter" ||
-            id == "dev.enzui.PluginPanel" || id == "dev.enzui.NotificationCenter" ||
-            id == "dev.enzui.NotificationToasts" ||
-            id == "dev.enzui.WorkspaceOverview" || id == "dev.enzui.QuickSearch" ||
-            id == "dev.enzui.AssistantTrigger" || id == "dev.enzui.AssistantPanel" ||
-            id == "dev.enzui.Launcher" || id == "dev.enzui.Dock";
+        const bool shell = id == "dev.enzim.Desktop" || id == "dev.enzim.Sidebar" ||
+            id == "dev.enzim.SidebarBacking" || id == "dev.enzim.ControlCenter" ||
+            id == "dev.enzim.PluginPanel" || id == "dev.enzim.NotificationCenter" ||
+            id == "dev.enzim.NotificationToasts" ||
+            id == "dev.enzim.WorkspaceOverview" || id == "dev.enzim.QuickSearch" ||
+            id == "dev.enzim.AssistantTrigger" || id == "dev.enzim.AssistantPanel" ||
+            id == "dev.enzim.Launcher" || id == "dev.enzim.Dock";
         const auto surface = w->wlSurface()->resource();
         if (!shell || !surface || surface->m_current.inputIsInfinite)
             return true;

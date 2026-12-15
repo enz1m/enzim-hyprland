@@ -1,4 +1,5 @@
 #include "ProtocolManager.hpp"
+#include "EnzuiShellIds.hpp"
 
 #include "../config/ConfigValue.hpp"
 
@@ -1385,7 +1386,7 @@ bool enzuiAllowsControl(std::string_view command, bool refresh) {
 }
 
 std::string enzuiAdmitAppId(const wl_client* client, std::string id) {
-    if (!EnzuiAdmission::enforcing() || !id.starts_with("dev.enzui.") || EnzuiAdmission::appIdAllowed(client))
+    if (!EnzuiAdmission::enforcing() || !enzuiShellAppId(id) || EnzuiAdmission::appIdAllowed(client))
         return id;
     LOG(Log::DEBUG, "enzUI admission: ignoring the shell application id {} from an unverified client", id);
     return "";

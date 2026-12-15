@@ -418,7 +418,7 @@ bool CDragStateController::dragEnd() {
     if (m_dragMode == MBIND_MOVE && draggingTarget->floating() && MONITOR && MONITOR != m_dragStartMonitor) {
         // A window can fit the new output's work area and still extend below it at the drop position.
         const auto AREA     = draggingTarget->space()->workArea(true);
-        const bool MUST_FIT = geometry.w > AREA.w || geometry.h > AREA.h || WINDOW->backend().metadata().appID == "dev.enzui.Settings";
+        const bool MUST_FIT = geometry.w > AREA.w || geometry.h > AREA.h || WINDOW->backend().metadata().appID == "dev.enzim.Settings";
         if (AREA.w > 0 && AREA.h > 0 && MUST_FIT) {
             geometry.w = std::min(geometry.w, AREA.w);
             geometry.h = std::min(geometry.h, AREA.h);
