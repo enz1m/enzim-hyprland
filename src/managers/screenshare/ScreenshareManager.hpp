@@ -8,6 +8,7 @@
 #include "../../render/Renderer.hpp"
 #include "UndeliveredDamage.hpp"
 #include "ScanoutBlockers.hpp"
+#include "CaptureTarget.hpp"
 
 // TODO: do screenshare damage
 
@@ -85,7 +86,7 @@ namespace Screenshare {
         CUndeliveredDamage                          m_undeliveredDamage;
 
         struct {
-            CHyprSignalListener monitorDestroyed;
+            CCaptureTarget      target;
             CHyprSignalListener monitorModeChanged;
             CHyprSignalListener windowDestroyed;
             CHyprSignalListener windowSizeChanged;

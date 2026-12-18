@@ -21,7 +21,7 @@ TEST(ScanoutBlockers, heldFirstFrameAndStreamBetweenBuffers) {
 
     Submission waiting;
     waiting.submit(session);
-    // Fire the inactivity timer while the next copy is still waiting for permission.
+    // A permission wait can outlast the stream inactivity timeout.
     session->setSharing(false);
     EXPECT_TRUE(guard->blocksDirectScanout());
     waiting.release();

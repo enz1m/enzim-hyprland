@@ -72,7 +72,7 @@ void CScreenshareManager::onOutputCommit(PHLMONITOR monitor, const CRegion& dama
 }
 
 UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLMONITOR monitor) {
-    if UNLIKELY (!monitor || !State::monitorState()->contains(monitor)) {
+    if UNLIKELY (!CCaptureTarget::available(monitor, *State::monitorState())) {
         LOG(Log::ERR, "Client requested sharing of a monitor that is gone");
         return nullptr;
     }
@@ -86,7 +86,7 @@ UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLMO
 }
 
 UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLMONITOR monitor, CBox captureRegion) {
-    if UNLIKELY (!monitor || !State::monitorState()->contains(monitor)) {
+    if UNLIKELY (!CCaptureTarget::available(monitor, *State::monitorState())) {
         LOG(Log::ERR, "Client requested sharing of a monitor that is gone");
         return nullptr;
     }
@@ -144,7 +144,7 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client
 }
 
 WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox) {
-    if (type == SHARE_NONE)
+    if (type == SHARE_NONE || (type != SHARE_WINDOW && !CCaptureTarget::available(monitor, *State::monitorState())))
         return {};
 
     if UNLIKELY (type == SHARE_WINDOW && (!window || !window->mapped())) {

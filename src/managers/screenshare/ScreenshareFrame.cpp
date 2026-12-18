@@ -75,7 +75,7 @@ eScreenshareError CScreenshareFrame::share(SP<IHLBuffer> buffer, const CRegion& 
     if UNLIKELY (m_shared || done() || !callback)
         return ERROR_STOPPED;
 
-    if UNLIKELY (!m_session->monitor() || !State::monitorState()->contains(m_session->monitor())) {
+    if UNLIKELY (!CCaptureTarget::available(m_session->monitor(), *State::monitorState())) {
         LOG(Log::ERR, "Client requested sharing of a monitor that is gone");
         m_failed = true;
         return ERROR_STOPPED;

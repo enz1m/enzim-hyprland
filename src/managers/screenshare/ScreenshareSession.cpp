@@ -5,6 +5,7 @@
 #include "../../ipc/s2/S2.hpp"
 #include "../eventLoop/EventLoopManager.hpp"
 #include "../../event/EventBus.hpp"
+#include "../../state/MonitorState.hpp"
 
 using namespace Screenshare;
 
@@ -26,12 +27,12 @@ CScreenshareSession::CScreenshareSession(PHLWINDOW window, wl_client* client) : 
     });
     m_listeners.windowMonitorChanged = m_window->m_events.monitorChanged.listen([this]() {
         const auto PMONITOR = monitor();
-        if (!PMONITOR) {
+        if (!CCaptureTarget::available(PMONITOR, *State::monitorState())) {
             stop();
             return;
         }
 
-        m_listeners.monitorDestroyed   = PMONITOR->m_events.disconnect.listen([this]() { stop(); });
+        m_listeners.target.watch(PMONITOR, Event::bus()->m_events.monitor.destroyMon, [this]() { stop(); });
         m_listeners.monitorModeChanged = PMONITOR->m_events.modeChanged.listen([this]() {
             calculateConstraints();
             m_events.constraintsChanged.emit();
@@ -62,6 +63,7 @@ void CScreenshareSession::stop() {
     if (m_stopped)
         return;
     m_stopped = true;
+    m_listeners = {};
 
     screenshareEvents(false);
     m_capture.reset();
@@ -88,9 +90,8 @@ void CScreenshareSession::init() {
     if (g_pEventLoopManager)
         g_pEventLoopManager->addTimer(m_shareStopTimer);
 
-    // A window that has never been mapped has no monitor yet.
     const auto PMONITOR = monitor();
-    if (!PMONITOR) {
+    if (!CCaptureTarget::available(PMONITOR, *State::monitorState())) {
         stop();
         return;
     }
@@ -99,7 +100,7 @@ void CScreenshareSession::init() {
     // dims so m_bufferSize matches the int32 size we send to the client
     m_captureBox.scale(PMONITOR->m_scale).round();
 
-    m_listeners.monitorDestroyed   = PMONITOR->m_events.disconnect.listen([this]() { stop(); });
+    m_listeners.target.watch(PMONITOR, Event::bus()->m_events.monitor.destroyMon, [this]() { stop(); });
     m_listeners.monitorModeChanged = PMONITOR->m_events.modeChanged.listen([this]() {
         calculateConstraints();
         m_events.constraintsChanged.emit();
@@ -110,7 +111,7 @@ void CScreenshareSession::init() {
 
 void CScreenshareSession::calculateConstraints() {
     const auto PMONITOR = monitor();
-    if (!PMONITOR) {
+    if (!CCaptureTarget::available(PMONITOR, *State::monitorState())) {
         stop();
         return;
     }
