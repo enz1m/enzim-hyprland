@@ -1,4 +1,5 @@
 #include "Monitor.hpp"
+#include "ScanoutColor.hpp"
 #include "../desktop/view/window/WindowEffectsController.hpp"
 #include "../desktop/view/window/WindowPresentation.hpp"
 #include "../helpers/MiscFunctions.hpp"
@@ -2059,8 +2060,12 @@ uint16_t CMonitor::isDSBlocked(bool full) {
     const bool surfaceIsHDR   = PSURFACE->m_colorManagement.valid() && PSURFACE->m_colorManagement->isHDR();
     const bool surfaceIsScRGB = surfaceIsHDR && PSURFACE->m_colorManagement->isWindowsScRGB();
 
-    if (surfaceIsScRGB)
-        reasons |= DS_BLOCK_CM; // block scRGB
+    static auto PAUTOHDR      = CConfigValue<Config::INTEGER>("render:cm_auto_hdr");
+    const bool configuredHDR = m_cmType == NCMType::CM_HDR || m_cmType == NCMType::CM_HDR_EDID;
+    const bool clearingHDR   = m_activeMonitorRule.m_supportsHDR == 1 && m_activeMonitorRule.m_supportsWideColor == 1;
+
+    if (surfaceIsScRGB || ScanoutColor::needsComposition(*PAUTOHDR, configuredHDR, inHDR(), clearingHDR, surfaceIsHDR))
+        reasons |= DS_BLOCK_CM;
     else if (*PNONSHADER != CM_NS_IGNORE) {
         if (!surfaceIsHDR && needsCM() && !canNoShaderCM(true))
             reasons |= DS_BLOCK_CM; // block SDR that needs CM while non-shader CM isn't available
