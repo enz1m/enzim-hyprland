@@ -663,7 +663,12 @@ void CMonitor::applyCMType(NCMType::eCMType cmType, NTransferFunction::eTF cmSdr
     }
 }
 
+static void stageTrialReset(const Config::CMonitorRule& rule, auto& state) {
+    ScanoutColor::stageSDRReset(state, rule.m_cmType == NCMType::CM_SRGB && rule.m_iccFile.empty(), rule.m_enable10bit, rule.m_supportsHDR, rule.m_supportsWideColor);
+}
+
 bool CMonitor::applyMonitorRuleSoft(Config::CMonitorRule&& pMonitorRule) {
+    stageTrialReset(pMonitorRule, *m_output->state);
     m_activeMonitorRule = std::move(pMonitorRule);
     m_reservedArea.setStatic(m_activeMonitorRule.m_reservedArea);
     m_transform         = m_activeMonitorRule.m_transform;
@@ -872,6 +877,8 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
     m_customDrmMode = {};
     m_currentMode   = nullptr;
 
+    // Modeset tests must also see standard signalling when reducing bit depth.
+    stageTrialReset(*RULE, *m_output->state);
     const auto initialFormat = m_drmFormat != DRM_FORMAT_INVALID ? m_drmFormat : DRM_FORMAT_XRGB8888;
     m_output->state->setFormat(initialFormat);
     m_prevDrmFormat = m_drmFormat;
@@ -2797,6 +2804,8 @@ bool CMonitorState::commitPrivateFrame(uint64_t serial, const SP<Aquamarine::IBu
     if (!output->state->state().enabled)
         return false;
 
+    // Reassert after the privacy and buffer checks, including on locked wake.
+    stageTrialReset(m_owner->m_activeMonitorRule, *output->state);
     output->privateFrame       = output->state->state().buffer;
     output->privateFrameSerial = serial;
     CScopeGuard clearAuthorization([&output] {
