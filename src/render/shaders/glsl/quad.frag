@@ -24,7 +24,13 @@ void main() {
     vec4 pixColor = v_color;
 
 #if USE_ROUNDING
-    pixColor = rounding(pixColor, radius, roundingPower, topLeft, fullSize);
+    if (radius < 0.0) {
+        vec2 edge = min(gl_FragCoord.xy, fullSize - gl_FragCoord.xy);
+        float distanceFromCenter = length(min(edge + radius, vec2(0.0)));
+        pixColor = vec4(0.0, 0.0, 0.0, clamp(distanceFromCenter + radius + 0.5, 0.0, 1.0));
+    } else {
+        pixColor = rounding(pixColor, radius, roundingPower, topLeft, fullSize);
+    }
 #endif
 
     fragColor = pixColor;

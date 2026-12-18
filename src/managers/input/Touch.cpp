@@ -1,4 +1,5 @@
 #include "InputManager.hpp"
+#include "../../helpers/ScreenPanel.hpp"
 #include "../../render/decorations/CHyprTitleBarDecoration.hpp"
 #include "../SessionLockManager.hpp"
 #include "../../protocols/SessionLock.hpp"
@@ -15,6 +16,10 @@
 #include "../../protocols/core/DataDevice.hpp"
 #include "debug/log/Logger.hpp"
 #include "UnifiedWorkspaceSwipeGesture.hpp"
+
+static Vector2D touchPosition(PHLMONITOR monitor, Vector2D normalized) {
+    return ScreenCorners::constrain(monitor, monitor->m_position + normalized * monitor->m_size);
+}
 
 void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     m_lastInputTouch      = true;
@@ -45,7 +50,7 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     if (PMONITOR != Desktop::focusState()->monitor())
         Desktop::focusState()->rawMonitorFocus(PMONITOR);
 
-    const auto TOUCH_COORDS = PMONITOR->m_position + (e.pos * PMONITOR->m_size);
+    const auto TOUCH_COORDS = touchPosition(PMONITOR, e.pos);
 
     m_touchData.lastTouchPos = TOUCH_COORDS;
 
@@ -174,7 +179,7 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device
     // touchMove listener emitted just below) and renderers can resolve where
     // the finger currently is in layout coordinates.
     if (const auto PMONITOR = Desktop::focusState()->monitor(); PMONITOR)
-        m_touchData.lastTouchPos = PMONITOR->m_position + (e.pos * PMONITOR->m_size);
+        m_touchData.lastTouchPos = touchPosition(PMONITOR, e.pos);
 
     Event::SCallbackInfo info;
     Event::bus()->m_events.input.touch.motion.emit(e, info);
@@ -219,12 +224,12 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device
         const auto PMONITOR = State::monitorState()->query().id(m_touchData.touchFocusLockSurface->iMonitorID).run();
         if (!PMONITOR)
             return;
-        const auto TOUCH_COORDS = PMONITOR->m_position + (e.pos * PMONITOR->m_size);
+        const auto TOUCH_COORDS = touchPosition(PMONITOR, e.pos);
         const auto LOCAL        = TOUCH_COORDS - PMONITOR->m_position;
         g_pSeatManager->sendTouchMotion(e.timeMs, e.touchID, LOCAL);
     } else if (validMapped(m_touchData.touchFocusWindow)) {
         const auto PMONITOR     = m_touchData.touchFocusWindow->m_monitor.lock();
-        const auto TOUCH_COORDS = PMONITOR->m_position + (e.pos * PMONITOR->m_size);
+        const auto TOUCH_COORDS = touchPosition(PMONITOR, e.pos);
         auto       local        = TOUCH_COORDS - m_touchData.touchSurfaceOrigin;
         if (m_touchData.touchFocusWindow->backend().isX11())
             local = m_touchData.touchFocusWindow->backend().surfaceLocalToBuffer(local);
@@ -232,7 +237,7 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device
         g_pSeatManager->sendTouchMotion(e.timeMs, e.touchID, local);
     } else if (validMapped(m_touchData.touchFocusLS)) {
         const auto PMONITOR     = m_touchData.touchFocusLS->m_monitor.lock();
-        const auto TOUCH_COORDS = PMONITOR->m_position + (e.pos * PMONITOR->m_size);
+        const auto TOUCH_COORDS = touchPosition(PMONITOR, e.pos);
         const auto LOCAL        = TOUCH_COORDS - m_touchData.touchSurfaceOrigin;
 
         g_pSeatManager->sendTouchMotion(e.timeMs, e.touchID, LOCAL);

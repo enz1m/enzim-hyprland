@@ -197,6 +197,7 @@ std::vector<SP<IValue>> Values::getConfigValues() {
          * decoration:
          */
 
+        MS<Int>("decoration:screen_corners", "Round built-in (1) and/or external (2) displays", 0, {.min = 0, .max = 3}),
         MS<Int>("decoration:rounding", "rounded corners' radius (in layout px)", 0,
                 {.min = 0, .max = 100, .refresh = Supplementary::REFRESH_WINDOW_STATES | Supplementary::REFRESH_BLUR_FB}),
         MS<Float>("decoration:rounding_power", "rounding power of corners (2 is a circle)", 2,

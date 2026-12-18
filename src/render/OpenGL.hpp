@@ -155,6 +155,7 @@ namespace Render::GL {
 
         struct SRectRenderData {
             const CRegion*      damage        = nullptr;
+            double              screenRadius  = 0;
             int                 round         = 0;
             float               roundingPower = 2.F;
             bool                blur          = false;

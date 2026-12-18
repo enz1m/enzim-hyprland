@@ -1,4 +1,5 @@
 #include "PointerManager.hpp"
+#include "../helpers/ScreenPanel.hpp"
 #include "PointerTransformer.hpp"
 #include "../Compositor.hpp"
 #include "../config/ConfigValue.hpp"
@@ -52,6 +53,16 @@ CPointerManager::CPointerManager() {
     });
 
     m_hooks.monitorLayoutChanged = Event::bus()->m_events.monitor.layoutChanged.listen([this] { onMonitorLayoutChange(); });
+
+    m_hooks.screenCorners = Event::bus()->m_events.config.props_refreshed.listen([this, previous = 0](bool) mutable {
+        if (previous == ScreenCorners::policy())
+            return;
+        previous = ScreenCorners::policy();
+        // The normal preference refresh repaints the desktop. Only move a
+        // pointer that would otherwise be left outside the newly enabled arc.
+        if (previous && closestValid(m_pointerPos) != m_pointerPos)
+            warpTo(m_pointerPos);
+    });
 
     m_hooks.monitorPreRender = Event::bus()->m_events.monitor.preCommit.listen([this](PHLMONITOR monitor) {
         auto state = stateFor(monitor);
@@ -747,6 +758,14 @@ CBox CPointerManager::getCursorBoxGlobal() {
     return CBox{m_pointerPos, m_currentCursorImage.size / m_currentCursorImage.scale}.translate(-m_currentCursorImage.hotspot);
 }
 
+static Vector2D constrainToPanel(const Vector2D& point) {
+    if (ScreenCorners::policy())
+        for (const auto& monitor : State::monitorState()->monitors())
+            if (monitor->m_enabled && !monitor->isMirror() && monitor->logicalBox().containsPoint(point))
+                return ScreenCorners::constrain(monitor, point);
+    return point;
+}
+
 Vector2D CPointerManager::closestValid(const Vector2D& pos) {
     static auto PADDING = CConfigValue<Config::INTEGER>("cursor:hotspot_padding");
 
@@ -791,7 +810,7 @@ Vector2D CPointerManager::closestValid(const Vector2D& pos) {
     };
 
     if (INSIDE_LAYOUT(hotBox))
-        return pos;
+        return constrainToPanel(pos);
 
     Vector2D leader = NEAREST_LAYOUT(pos);
 
@@ -820,7 +839,7 @@ Vector2D CPointerManager::closestValid(const Vector2D& pos) {
         hotBox.translate(delta);
     }
 
-    return hotBox.middle();
+    return constrainToPanel(hotBox.middle());
 }
 
 void CPointerManager::damageIfSoftware() {
@@ -962,6 +981,7 @@ void CPointerManager::warpAbsolute(Vector2D abs, SP<IHID> dev, WP<Aquamarine::IO
         m_pointerPos      = mappedToSourceOutput ? mappedArea.closestPoint(MAPPED) : MAPPED;
     }
 
+    m_pointerPos = constrainToPanel(m_pointerPos);
     onCursorMoved();
     recheckEnteredOutputs();
 

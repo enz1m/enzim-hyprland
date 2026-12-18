@@ -1,3 +1,4 @@
+#include "../helpers/ScreenPanel.hpp"
 #include <GLES3/gl32.h>
 #include <cstdint>
 #include <hyprgraphics/color/Color.hpp>
@@ -913,6 +914,20 @@ void CHyprOpenGLImpl::end() {
 
             blend(true);
 
+            // Only scanout gets the mask. Capture and mirror textures retain the rectangular desktop.
+            if (ScreenCorners::enabled(PMONITOR.lock())) {
+                const auto size = PMONITOR->m_transformedSize;
+                const auto radius = std::min({ScreenCorners::RADIUS * PMONITOR->m_scale, size.x / 2, size.y / 2});
+                const auto side = std::ceil(radius + 0.5);
+                CRegion corners;
+                for (double x : {0., size.x - side})
+                    for (double y : {0., size.y - side})
+                        corners.add(CBox{x, y, side, side});
+                corners.intersect(m_renderData.damage);
+                if (!corners.empty())
+                    renderRect(CBox{{}, size}, CHyprColor(0.F, 0.F, 0.F, 1.F), {.damage = &corners, .screenRadius = radius});
+            }
+
             g_pHyprRenderer->setProjectionType(RPT_MONITOR);
             g_pHyprRenderer->m_renderData.transformDamage = false;
         }
@@ -1220,7 +1235,7 @@ void CHyprOpenGLImpl::renderRectWithDamageInternal(const CBox& box, const CHyprC
 
     const auto& glMatrix = g_pHyprRenderer->projectBoxToTarget(newBox);
 
-    auto        shader = useShader(getShaderVariant(SH_FRAG_QUAD, (data.round > 0 ? SH_FEAT_ROUNDING : 0) | globalFeatures()));
+    auto        shader = useShader(getShaderVariant(SH_FRAG_QUAD, (data.round > 0 || data.screenRadius > 0 ? SH_FEAT_ROUNDING : 0) | globalFeatures()));
     shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_TRUE, glMatrix.getMatrix());
 
     // premultiply the color as well as we don't work with straight alpha
@@ -1230,12 +1245,12 @@ void CHyprOpenGLImpl::renderRectWithDamageInternal(const CBox& box, const CHyprC
     shader->setUniformFloat4(SHADER_COLOR_SRGB, premultiplied.r, premultiplied.g, premultiplied.b, premultiplied.a);
 
     const auto TOPLEFT  = newBox.pos();
-    const auto FULLSIZE = newBox.size();
+    const auto FULLSIZE = data.screenRadius > 0 ? m_renderData.pMonitor->m_pixelSize : newBox.size();
 
     // Rounded corners
     shader->setUniformFloat2(SHADER_TOP_LEFT, sc<float>(TOPLEFT.x), sc<float>(TOPLEFT.y));
     shader->setUniformFloat2(SHADER_FULL_SIZE, sc<float>(FULLSIZE.x), sc<float>(FULLSIZE.y));
-    shader->setUniformFloat(SHADER_RADIUS, data.round);
+    shader->setUniformFloat(SHADER_RADIUS, data.screenRadius > 0 ? -data.screenRadius : data.round);
     shader->setUniformFloat(SHADER_ROUNDING_POWER, data.roundingPower);
 
     glBindVertexArray(shader->getUniformLocation(SHADER_SHADER_VAO));
