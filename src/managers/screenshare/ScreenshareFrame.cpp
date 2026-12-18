@@ -29,6 +29,7 @@ CScreenshareFrame::CScreenshareFrame(WP<CScreenshareSession> session, bool overl
 }
 
 CScreenshareFrame::~CScreenshareFrame() {
+    m_submission.release();
     if (m_failed || !m_shared)
         return;
 
@@ -71,7 +72,7 @@ bool CScreenshareFrame::done() const {
 }
 
 eScreenshareError CScreenshareFrame::share(SP<IHLBuffer> buffer, const CRegion& clientDamage, FScreenshareCallback callback) {
-    if UNLIKELY (done())
+    if UNLIKELY (m_shared || done() || !callback)
         return ERROR_STOPPED;
 
     if UNLIKELY (!m_session->monitor() || !State::monitorState()->contains(m_session->monitor())) {
@@ -119,6 +120,8 @@ eScreenshareError CScreenshareFrame::share(SP<IHLBuffer> buffer, const CRegion& 
     m_buffer   = buffer;
     m_callback = callback;
     m_shared   = true;
+    m_submission.submit(m_session->m_capture);
+    m_bufferDestroyed = m_buffer->events.destroy.listen([this] { m_submission.release(); });
 
     if (const auto PMONITOR = m_session->monitor()) {
         if (m_session->m_type == SHARE_MONITOR || m_session->m_type == SHARE_REGION)
@@ -172,13 +175,22 @@ void CScreenshareFrame::copy() {
         m_failed = !copyShm();
     else if (m_buffer->dmabuf().success)
         m_failed = !copyDmabuf();
+    else
+        m_failed = true;
 
-    if (!m_failed) {
-        // screensharing has started again
-        m_session->screenshareEvents(true);
-        m_session->m_shareStopTimer->updateTimeout(std::chrono::milliseconds(500)); // check in half second
-    } else
+    if (m_failed) {
+        m_submission.release();
         m_callback(RESULT_NOT_COPIED);
+    }
+}
+
+void CScreenshareFrame::copied() {
+    m_copied = true;
+    m_session->m_shareStopTimer->updateTimeout(std::chrono::milliseconds(500));
+    m_session->screenshareEvents(true);
+    m_submission.release();
+    const auto callback = m_callback;
+    callback(RESULT_COPIED);
 }
 
 void CScreenshareFrame::renderMonitor() {
@@ -418,14 +430,13 @@ bool CScreenshareFrame::copyDmabuf() {
             return;
 
         self->m_copyInFlight = false;
-
-        if (self->done())
+        if (self->done()) {
+            self->m_submission.release();
             return;
+        }
 
         LOG(Log::TRACE, "Copied frame via dma");
-        self->m_copied = true;
-        const auto callback = self->m_callback;
-        callback(RESULT_COPIED);
+        self->copied();
     });
 
     return true;
@@ -483,8 +494,7 @@ bool CScreenshareFrame::copyShm() {
 
     if (!m_copied) {
         LOG(Log::TRACE, "Copied frame via shm");
-        m_callback(RESULT_COPIED);
-        m_copied = true;
+        copied();
     }
 
     return true;

@@ -64,6 +64,7 @@ void CScreenshareSession::stop() {
     m_stopped = true;
 
     screenshareEvents(false);
+    m_capture.reset();
     m_events.stopped.emit();
 }
 
@@ -72,6 +73,7 @@ bool CScreenshareSession::isActive() {
 }
 
 void CScreenshareSession::init() {
+    m_capture = std::make_shared<CScanoutBlockers::CSession>(Screenshare::mgr()->m_blockers);
     uintptr_t ptr = m_type == SHARE_WINDOW && !m_window.expired() ? (uintptr_t)m_window.get() : (m_monitor.expired() ? (uintptr_t)nullptr : (uintptr_t)m_monitor.get());
     LOG(Log::TRACE, "Created screenshare session for ({}): {}, {:x}", m_type, m_name, ptr);
 
@@ -148,15 +150,17 @@ void CScreenshareSession::calculateConstraints() {
 }
 
 void CScreenshareSession::screenshareEvents(bool startSharing) {
-    if (startSharing && !m_sharing) {
-        m_sharing = true;
+    if (!m_capture || m_capture->sharing() == startSharing)
+        return;
+
+    m_capture->setSharing(startSharing);
+    if (startSharing) {
         IPC::Socket2::sock()->postEvent({.event = "screencast", .data = std::format("1,{}", m_type)});
         IPC::Socket2::sock()->postEvent({.event = "screencastv2", .data = std::format("1,{},{}", m_type, m_name)});
         LOG(Log::INFO, "Started screenshare session for ({}): {}", m_type, m_name);
 
         Event::bus()->m_events.screenshare.state.emit(true, m_type, m_name);
-    } else if (!startSharing && m_sharing) {
-        m_sharing = false;
+    } else {
         IPC::Socket2::sock()->postEvent({.event = "screencast", .data = std::format("0,{}", m_type)});
         IPC::Socket2::sock()->postEvent({.event = "screencastv2", .data = std::format("0,{},{}", m_type, m_name)});
         LOG(Log::INFO, "Stopped screenshare session for ({}): {}", m_type, m_name);
@@ -181,13 +185,10 @@ PHLMONITOR CScreenshareSession::monitor() const {
 }
 
 UP<CScreenshareFrame> CScreenshareSession::nextFrame(bool overlayCursor) {
-    UP<CScreenshareFrame> frame = makeUnique<CScreenshareFrame>(m_self, overlayCursor, !m_sharing);
+    UP<CScreenshareFrame> frame = makeUnique<CScreenshareFrame>(m_self, overlayCursor, !m_capture || !m_capture->sharing());
     frame->m_self               = frame;
 
     Screenshare::mgr()->m_pendingFrames.emplace_back(frame);
-
-    // there is now a pending frame, so block ds
-    g_pHyprRenderer->m_directScanoutBlocked = true;
 
     return frame;
 }

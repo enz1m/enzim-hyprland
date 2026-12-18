@@ -22,12 +22,17 @@ void CScreenshareManager::suspendCapture() {
     }
 
     for (const auto& session : m_sessions) {
-        if (session)
+        if (session) {
             session->m_tempFB.reset();
+            session->screenshareEvents(false);
+        }
     }
 
     for (const auto& frame : pending) {
-        if (!frame || frame->done())
+        if (!frame)
+            continue;
+        frame->m_submission.release();
+        if (frame->done())
             continue;
         frame->m_failed = true;
         if (auto callback = std::exchange(frame->m_callback, {}))
@@ -36,26 +41,15 @@ void CScreenshareManager::suspendCapture() {
 }
 
 void CScreenshareManager::onOutputCommit(PHLMONITOR monitor, const CRegion& damage) {
-    std::erase_if(m_sessions, [&](const WP<CScreenshareSession>& session) { return session.expired(); });
+    std::erase_if(m_sessions, [](const auto& session) { return session.expired(); });
 
     for (const auto& session : m_sessions) {
-        if (session->m_stopped || session->monitor() != monitor)
+        if (!session || session->m_stopped || session->monitor() != monitor)
             continue;
 
         const bool frameWaiting = std::ranges::any_of(
             m_pendingFrames, [&](const WP<CScreenshareFrame>& frame) { return !frame.expired() && frame->m_shared && !frame->done() && frame->m_session == session; });
         session->m_undeliveredDamage.onOutputCommit(damage, frameWaiting);
-    }
-
-    // if no pending frames, and no sessions are sharing, then unblock ds
-    if (m_pendingFrames.empty()) {
-        for (const auto& session : m_sessions) {
-            if (!session->m_stopped && session->m_sharing)
-                return;
-        }
-
-        g_pHyprRenderer->m_directScanoutBlocked = false;
-        return; // nothing to share
     }
 
     std::ranges::for_each(m_pendingFrames, [&](WP<CScreenshareFrame>& frame) {
@@ -215,7 +209,7 @@ bool CScreenshareManager::isOutputBeingSSd(PHLMONITOR monitor) {
 }
 
 bool CScreenshareManager::outputNeedsCopyFB(PHLMONITOR monitor) {
-    return outputCopyFBState(monitor).needsCopyFB();
+    return m_blockers->hasSubmissions() && outputCopyFBState(monitor).needsCopyFB();
 }
 
 CScreenshareManager::SOutputCopyFBState CScreenshareManager::outputCopyFBState(PHLMONITOR monitor) {
@@ -226,7 +220,7 @@ CScreenshareManager::SOutputCopyFBState CScreenshareManager::outputCopyFBState(P
             continue;
 
         state.activeSessions++;
-        if (session->m_sharing)
+        if (session->m_capture->sharing())
             state.sharingSessions++;
 
         if (session->m_type == SHARE_MONITOR)

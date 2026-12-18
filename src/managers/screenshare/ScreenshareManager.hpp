@@ -7,6 +7,7 @@
 #include "../eventLoop/EventLoopTimer.hpp"
 #include "../../render/Renderer.hpp"
 #include "UndeliveredDamage.hpp"
+#include "ScanoutBlockers.hpp"
 
 // TODO: do screenshare damage
 
@@ -79,9 +80,9 @@ namespace Screenshare {
 
         SP<Render::IFramebuffer> m_tempFB;
 
-        SP<CEventLoopTimer>      m_shareStopTimer;
-        bool                     m_sharing = false;
-        CUndeliveredDamage       m_undeliveredDamage;
+        SP<CEventLoopTimer>                         m_shareStopTimer;
+        std::shared_ptr<CScanoutBlockers::CSession> m_capture;
+        CUndeliveredDamage                          m_undeliveredDamage;
 
         struct {
             CHyprSignalListener monitorDestroyed;
@@ -169,6 +170,8 @@ namespace Screenshare {
         const CRegion&      damage() const;
 
       private:
+        CScanoutBlockers::CSubmission m_submission;
+        CHyprSignalListener          m_bufferDestroyed;
         WP<CScreenshareFrame>   m_self;
         WP<CScreenshareSession> m_session;
         FScreenshareCallback    m_callback;
@@ -182,6 +185,7 @@ namespace Screenshare {
 
         //
         void copy();
+        void copied();
         bool copyDmabuf();
         bool copyShm();
 
@@ -226,12 +230,16 @@ namespace Screenshare {
         UP<CCursorshareSession> newCursorSession(wl_client* client, WP<CWLPointerResource> pointer);
 
         void                    suspendCapture();
+        const CScanoutBlockers& scanoutBlockers() const {
+            return *m_blockers;
+        }
         void                    onOutputCommit(PHLMONITOR monitor, const CRegion& damage);
         bool                    isOutputBeingSSd(PHLMONITOR monitor);
         bool                    outputNeedsCopyFB(PHLMONITOR monitor);
         SOutputCopyFBState      outputCopyFBState(PHLMONITOR monitor);
 
       private:
+        std::shared_ptr<CScanoutBlockers>    m_blockers = std::make_shared<CScanoutBlockers>();
         std::vector<WP<CScreenshareSession>> m_sessions;
         std::vector<WP<CCursorshareSession>> m_cursorSessions;
         std::vector<WP<CScreenshareFrame>>   m_pendingFrames;
