@@ -39,7 +39,7 @@ class CHyprTitleBarDecoration : public IHyprWindowDecoration {
 
     static bool                        beginContact(Contact contact, PHLWINDOW window, const Vector2D& pos, uint32_t time, bool primary = true, PHLMONITOR monitor = {});
     static bool beginClientContact(Contact contact, PHLWINDOW window, const Vector2D& pos, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge, PHLMONITOR monitor = {});
-    static bool beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor = {});
+    static bool beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor = {}, double margin = 0);
     static bool                        moveContact(Contact contact, const Vector2D& pos);
     static bool                        moveTouchContact(Contact contact, const Vector2D& normalizedPos);
     static bool                        endContact(Contact contact, std::optional<Vector2D> pos, uint32_t time, bool cancelled = false);

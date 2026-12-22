@@ -535,3 +535,48 @@ TEST_CASE(xdgInteractiveTouch) {
     other.reset();
     Tests::killAllWindows();
 }
+
+TEST_CASE(touchResizesFromOutsideTheBorder) {
+    Tests::killAllWindows();
+    ASSERT(touch("", 0, 0), true);
+    ASSERT(getFromSocket("/eval hl.config({ general = { resize_on_border = true, extend_border_grab_area = 0 }, animations = { enabled = false } })"), "ok");
+
+    std::optional<CClient> client, other;
+    try {
+        client.emplace();
+        other.emplace();
+    } catch (...) { FAIL_TEST("Couldn't start the xdg-interactive clients"); }
+
+    ASSERT(setClientGeometry(client->pid(), SGeometry{.x = 300, .y = 300, .w = 500, .h = 400}), true);
+    ASSERT(setClientGeometry(other->pid(), SGeometry{.x = 1200, .y = 300, .w = 300, .h = 200}), true);
+
+    // Drags a finger that lands this far right of the client, and returns how much wider that made it.
+    const auto DRAG = [&](int distance) {
+        focusClient(client->pid());
+        const auto START = activeGeometry();
+        const int  X = START.x + START.w + distance, Y = START.y + 100;
+        touch("down", X, Y);
+        for (const int MOVED : {40, 80}) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50)); // resizes are throttled to the refresh rate
+            touch("motion", X + MOVED, Y);
+        }
+        touch("up", 0, 0);
+        focusClient(client->pid());
+        return activeGeometry().w - START.w;
+    };
+
+    EXPECT_MAX_DELTA(DRAG(12), 80, 5);
+    EXPECT(DRAG(-4), 0);
+    EXPECT(client->waitTouchSerial().has_value(), true);
+    EXPECT(DRAG(40), 0);
+
+    NLog::log("{}Testing a window under the finger", Colors::GREEN);
+    const auto GEOMETRY = activeGeometry();
+    ASSERT(setClientGeometry(other->pid(), SGeometry{.x = GEOMETRY.x + GEOMETRY.w + 6, .y = GEOMETRY.y, .w = 300, .h = 200}), true);
+    EXPECT(DRAG(12), 0);
+    EXPECT(other->waitTouchSerial().has_value(), true);
+
+    client.reset();
+    other.reset();
+    Tests::killAllWindows();
+}

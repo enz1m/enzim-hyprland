@@ -161,6 +161,8 @@ class CInputManager {
 
     void               resetClientCursor();
     void               cancelPrivateInputContacts();
+    // The window a finger at pos can resize, when nothing else is under it.
+    PHLWINDOW touchResizeWindow(const Vector2D& pos, PHLMONITOR monitor) const;
     // Lets a held finger or pen tip move or resize a window for its client.
     void               beginContactDrag(const HeldContact& contact, PHLWINDOW window, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge = std::nullopt);
     void               onTabletAxis(CTablet::SAxisEvent);

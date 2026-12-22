@@ -4,6 +4,7 @@
 #include "../view/LayerSurface.hpp"
 #include "../view/WLSurface.hpp"
 #include "../view/window/Window.hpp"
+#include "../view/window/WindowPresentation.hpp"
 #include "../view/window/X11Backend.hpp"
 #include "../../config/ConfigValue.hpp"
 #include "../../layout/space/Space.hpp"
@@ -35,6 +36,29 @@ PHLWINDOW CViewHitTester::windowAtWorkspace(const Vector2D& pos, PHLWORKSPACE wo
     return windowAtInternal(pos, properties, ignoreWindow, workspace);
 }
 
+PHLWINDOW CViewHitTester::windowNear(const Vector2D& pos, double margin, PHLMONITOR monitor) const {
+    const auto SPECIAL    = monitor->m_activeSpecialWorkspace;
+    const auto WORKSPACE  = SPECIAL ? SPECIAL : monitor->m_activeWorkspace;
+    const bool FULLSCREEN = WORKSPACE && Fullscreen::controller()->hasFullscreen(WORKSPACE);
+
+    PHLWINDOW  nearest;
+    double     distance = margin;
+    for (const auto& w : m_tracker.windows() | std::views::reverse) {
+        if (!w->mapped() || w->isHidden() || w->m_monitor != monitor || !w->acceptsInput() || w->shouldntFocus() || w->m_ruleApplicator->noFocus().valueOrDefault())
+            continue;
+        if (!(w->m_state & WINDOW_STATE_PINNED) && (w->m_workspace != WORKSPACE || (FULLSCREEN && !w->isAllowedOverFullscreen())))
+            continue;
+        if (w->presentation().borderSize() <= 0 || !w->m_ruleApplicator->decorate().valueOrDefault() || w->backend().traits().overrideRedirect)
+            continue;
+        const double DISTANCE = w->getWindowBoxUnified(RESERVED_EXTENTS).closestPoint(pos).distance(pos);
+        if (DISTANCE < distance) {
+            distance = DISTANCE;
+            nearest  = w;
+        }
+    }
+    return nearest;
+}
+
 PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t properties, PHLWINDOW ignoreWindow, PHLWORKSPACE workspace) const {
     const auto PMONITOR = workspace ? workspace->m_monitor.lock() : State::monitorState()->query().vec(pos).run();
     if (!PMONITOR)
@@ -55,7 +79,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
 
     const auto  isShadowedByModal = [](PHLWINDOW w) -> bool { return *PMODALPARENTBLOCKING && !w->backend().isX11() && w->backend().traits().hasModalChild; };
 
-    const auto containsInput = [&](PHLWINDOW w, const CBox& box) {
+    const auto  containsInput = [&](PHLWINDOW w, const CBox& box) {
         if (!box.containsPoint(pos))
             return false;
         if (w->backend().isX11()) {
@@ -65,20 +89,15 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
             const auto surface = backend.surface();
             return !backend.traits().overrideRedirect || !surface || surface->m_current.inputIsInfinite || !surface->m_current.input.empty();
         }
-        const auto& id = w->backend().metadata().appID;
-        const bool shell = id == "dev.enzim.Desktop" || id == "dev.enzim.Sidebar" ||
-            id == "dev.enzim.SidebarBacking" || id == "dev.enzim.ControlCenter" ||
-            id == "dev.enzim.PluginPanel" || id == "dev.enzim.NotificationCenter" ||
-            id == "dev.enzim.NotificationToasts" ||
-            id == "dev.enzim.WorkspaceOverview" || id == "dev.enzim.QuickSearch" ||
-            id == "dev.enzim.AssistantTrigger" || id == "dev.enzim.AssistantPanel" ||
-            id == "dev.enzim.Launcher" || id == "dev.enzim.Dock";
+        const auto& id    = w->backend().metadata().appID;
+        const bool  shell = id == "dev.enzim.Desktop" || id == "dev.enzim.Sidebar" || id == "dev.enzim.SidebarBacking" || id == "dev.enzim.ControlCenter" ||
+            id == "dev.enzim.PluginPanel" || id == "dev.enzim.NotificationCenter" || id == "dev.enzim.NotificationToasts" || id == "dev.enzim.WorkspaceOverview" ||
+            id == "dev.enzim.QuickSearch" || id == "dev.enzim.AssistantTrigger" || id == "dev.enzim.AssistantPanel" || id == "dev.enzim.Launcher" || id == "dev.enzim.Dock";
         const auto surface = w->wlSurface()->resource();
         if (!shell || !surface || surface->m_current.inputIsInfinite)
             return true;
         return surface->at(pos - w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL), true).first != nullptr;
     };
-
 
     // pinned windows on top of floating regardless
     if (properties & ALLOW_FLOATING) {

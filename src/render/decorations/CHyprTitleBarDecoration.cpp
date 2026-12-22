@@ -605,10 +605,11 @@ bool CHyprTitleBarDecoration::beginClientContact(Contact contact, PHLWINDOW wind
     return true;
 }
 
-bool CHyprTitleBarDecoration::beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor) {
+bool CHyprTitleBarDecoration::beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor, double margin) {
     static auto PRESIZEONBORDER = CConfigValue<Config::INTEGER>("general:resize_on_border");
     if (!*PRESIZEONBORDER || !window || window->backend().traits().overrideRedirect || Fullscreen::controller()->isFullscreen(window) ||
-        window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT).containsPoint(pos) || window->hasPopupAt(pos))
+        window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT).containsPoint(pos) ||
+        !window->getWindowBoxUnified(Desktop::View::RESERVED_EXTENTS).expand(margin).containsPoint(pos) || window->hasPopupAt(pos))
         return false;
 
     return beginClientContact(contact, window, pos, MBIND_RESIZE, std::nullopt, monitor);

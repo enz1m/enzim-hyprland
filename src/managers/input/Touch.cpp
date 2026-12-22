@@ -3,6 +3,7 @@
 #include "../../render/decorations/CHyprTitleBarDecoration.hpp"
 #include "../SessionLockManager.hpp"
 #include "../../protocols/SessionLock.hpp"
+#include "../../protocols/LayerShell.hpp"
 #include "../../protocols/XDGActivation.hpp"
 #include "../../Compositor.hpp"
 #include "../../desktop/view/LayerSurface.hpp"
@@ -17,8 +18,25 @@
 #include "debug/log/Logger.hpp"
 #include "UnifiedWorkspaceSwipeGesture.hpp"
 
-static Vector2D touchPosition(PHLMONITOR monitor, Vector2D normalized) {
+// A finger can't hit a thin border, so it also resizes from this far outside of it.
+static constexpr double TOUCH_RESIZE_MARGIN = 16;
+// This much of every screen edge is left to edge gestures.
+static constexpr double SCREEN_EDGE = 12;
+
+static Vector2D         touchPosition(PHLMONITOR monitor, Vector2D normalized) {
     return ScreenCorners::constrain(monitor, monitor->m_position + normalized * monitor->m_size);
+}
+
+PHLWINDOW CInputManager::touchResizeWindow(const Vector2D& pos, PHLMONITOR monitor) const {
+    if (!m_foundLSToFocus.expired() && m_foundLSToFocus->m_layer > ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM)
+        return nullptr;
+
+    const auto WINDOW = m_foundWindowToFocus.lock();
+    if (WINDOW && (WINDOW->getWindowBoxUnified(Desktop::View::RESERVED_EXTENTS).containsPoint(pos) || WINDOW->hasPopupAt(pos)))
+        return WINDOW;
+    if (!monitor->logicalBox().expand(-SCREEN_EDGE).containsPoint(pos) || !monitor->logicalBoxMinusReserved().containsPoint(pos))
+        return nullptr;
+    return Desktop::viewState()->hitTest().windowNear(pos, TOUCH_RESIZE_MARGIN, monitor);
 }
 
 void CInputManager::onTouchDown(ITouch::SDownEvent e) {
@@ -82,9 +100,6 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     if (m_foundLSToFocus.expired() && CHyprTitleBarDecoration::beginContact({e.device.get(), e.touchID}, m_foundWindowToFocus.lock(), TOUCH_COORDS, e.timeMs, true, PMONITOR))
         return;
 
-    if (m_foundLSToFocus.expired() && CHyprTitleBarDecoration::beginBorderContact({e.device.get(), e.touchID}, m_foundWindowToFocus.lock(), TOUCH_COORDS, PMONITOR))
-        return;
-
     if (*PSWIPETOUCH && (m_foundLSToFocus.expired() || m_foundLSToFocus->m_layer <= 1) && !g_pSessionLockManager->isSessionLocked()) {
         const auto   PWORKSPACE  = PMONITOR->m_activeWorkspace;
         const auto   STYLE       = PWORKSPACE->m_renderOffset->getStyle();
@@ -103,6 +118,10 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
             return;
         }
     }
+
+    if (const auto WINDOW = touchResizeWindow(TOUCH_COORDS, PMONITOR);
+        WINDOW && CHyprTitleBarDecoration::beginBorderContact({e.device.get(), e.touchID}, WINDOW, TOUCH_COORDS, PMONITOR, TOUCH_RESIZE_MARGIN))
+        return;
 
     // could have abovelock surface, thus only use lock if no ls found
     if (g_pSessionLockManager->isSessionLocked() && m_foundLSToFocus.expired()) {

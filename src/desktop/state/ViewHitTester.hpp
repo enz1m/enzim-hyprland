@@ -19,8 +19,10 @@ namespace Desktop {
         CViewHitTester(CViewHitTester&)       = delete;
         CViewHitTester(CViewHitTester&&)      = delete;
 
-        PHLWINDOW              windowAt(const Vector2D& pos, uint16_t properties, PHLWINDOW ignoreWindow = nullptr) const;
-        PHLWINDOW              windowAtWorkspace(const Vector2D& pos, PHLWORKSPACE workspace, uint16_t properties, PHLWINDOW ignoreWindow = nullptr) const;
+        PHLWINDOW windowAt(const Vector2D& pos, uint16_t properties, PHLWINDOW ignoreWindow = nullptr) const;
+        PHLWINDOW windowAtWorkspace(const Vector2D& pos, PHLWORKSPACE workspace, uint16_t properties, PHLWINDOW ignoreWindow = nullptr) const;
+        // The nearest bordered window less than margin away from pos. Windows covering pos are not looked for.
+        PHLWINDOW              windowNear(const Vector2D& pos, double margin, PHLMONITOR monitor) const;
         SP<CWLSurfaceResource> windowSurfaceAt(const Vector2D& pos, PHLWINDOW window, Vector2D& surfaceLocal) const;
         Vector2D               surfaceLocalAt(const Vector2D& pos, PHLWINDOW window, SP<CWLSurfaceResource> surface) const;
         SP<CWLSurfaceResource> layerPopupSurfaceAt(const Vector2D& pos, PHLMONITOR monitor, Vector2D* surfaceCoords, PHLLS* layerFound) const;
