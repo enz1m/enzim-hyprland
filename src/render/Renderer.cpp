@@ -569,7 +569,8 @@ UP<CScopeGuard> IHyprRenderer::redirectPass(CRenderPass* pass) {
     return makeUnique<CScopeGuard>([this, oldPass] { m_currentPass = oldPass; });
 }
 
-void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const Time::steady_tp& time, bool decorate, eRenderPassMode mode, bool ignorePosition, bool standalone) {
+void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const Time::steady_tp& time, bool decorate, eRenderPassMode mode, bool ignorePosition, bool standalone,
+                                 const Vector2D& offset) {
     if (pWindow->isHidden() && !standalone)
         return;
 
@@ -596,8 +597,8 @@ void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const T
     renderdata.h     = textureBox.h;
 
     if (ignorePosition) {
-        renderdata.pos.x = pMonitor->m_position.x;
-        renderdata.pos.y = pMonitor->m_position.y;
+        renderdata.pos.x = pMonitor->m_position.x + offset.x;
+        renderdata.pos.y = pMonitor->m_position.y + offset.y;
     } else {
         pWindow->presentation().setNotResponding(pWindow->isNotResponding());
     }

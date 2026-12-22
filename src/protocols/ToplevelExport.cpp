@@ -27,16 +27,19 @@ CToplevelExportClient::CToplevelExportClient(SP<CHyprlandToplevelExportManagerV1
     m_savedClient = m_resource->client();
 }
 
+// Clients pass 0 or 1 for the cursor. This bit also asks for the title bar the compositor draws.
+static constexpr int32_t CAPTURE_TITLE_BAR = 1 << 1;
+
 void CToplevelExportClient::captureToplevel(uint32_t frame, int32_t overlayCursor_, PHLWINDOW handle) {
     WP<CScreenshareSession> session;
     if UNLIKELY (!handle)
         LOG(Log::ERR, "Couldn't capture (window doesn't exist)");
     else
-        session = Screenshare::mgr()->getManagedSession(m_resource->client(), handle);
+        session = Screenshare::mgr()->getManagedSession(m_resource->client(), handle, overlayCursor_ & CAPTURE_TITLE_BAR);
 
     // create a frame
-    const auto FRAME = PROTO::toplevelExport->m_frames.emplace_back(
-        makeShared<CToplevelExportFrame>(makeShared<CHyprlandToplevelExportFrameV1>(m_resource->client(), m_resource->version(), frame), session, !!overlayCursor_));
+    const auto FRAME = PROTO::toplevelExport->m_frames.emplace_back(makeShared<CToplevelExportFrame>(
+        makeShared<CHyprlandToplevelExportFrameV1>(m_resource->client(), m_resource->version(), frame), session, !!(overlayCursor_ & ~CAPTURE_TITLE_BAR)));
 
     if UNLIKELY (!FRAME->good()) {
         LOG(Log::ERR, "Couldn't alloc frame for sharing! (no memory)");

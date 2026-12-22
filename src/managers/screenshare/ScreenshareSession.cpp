@@ -2,6 +2,8 @@
 #include "../../render/OpenGL.hpp"
 #include "../../Compositor.hpp"
 #include "../../render/Renderer.hpp"
+#include "../../render/decorations/CHyprTitleBarDecoration.hpp"
+#include "../../desktop/view/window/WindowPresentation.hpp"
 #include "../../ipc/s2/S2.hpp"
 #include "../eventLoop/EventLoopManager.hpp"
 #include "../../event/EventBus.hpp"
@@ -16,7 +18,7 @@ CScreenshareSession::CScreenshareSession(PHLMONITOR monitor, wl_client* client) 
     init();
 }
 
-CScreenshareSession::CScreenshareSession(PHLWINDOW window, wl_client* client) : m_type(SHARE_WINDOW), m_window(window), m_client(client) {
+CScreenshareSession::CScreenshareSession(PHLWINDOW window, wl_client* client, bool titleBar) : m_type(SHARE_WINDOW), m_window(window), m_titleBar(titleBar), m_client(client) {
     if UNLIKELY (!m_window)
         return;
 
@@ -134,6 +136,11 @@ void CScreenshareSession::calculateConstraints() {
             break;
         case SHARE_WINDOW:
             m_bufferSize = (m_window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT) * PMONITOR->m_scale).round();
+            if (const auto BAR = m_window->presentation().titleBar(); m_titleBar && BAR)
+                m_titleBarPx = std::round(BAR->height() * PMONITOR->m_scale);
+            else
+                m_titleBarPx = 0;
+            m_bufferSize.y += m_titleBarPx;
             m_name       = m_window->metadata().title();
             break;
         case SHARE_REGION:

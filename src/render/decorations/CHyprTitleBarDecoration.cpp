@@ -184,6 +184,11 @@ bool CHyprTitleBarDecoration::shown() const {
     return m_shown;
 }
 
+double CHyprTitleBarDecoration::height() const {
+    static auto PHEIGHT = CConfigValue<Config::INTEGER>("decoration:titlebar:height");
+    return m_shown ? sc<double>(*PHEIGHT) : 0.0;
+}
+
 void CHyprTitleBarDecoration::refresh() {
     const bool WANTED = wanted();
     if (WANTED == m_shown)
@@ -207,15 +212,13 @@ void CHyprTitleBarDecoration::refresh() {
 }
 
 SDecorationPositioningInfo CHyprTitleBarDecoration::getPositioningInfo() {
-    static auto                PHEIGHT = CConfigValue<Config::INTEGER>("decoration:titlebar:height");
-
     SDecorationPositioningInfo info;
     info.policy = DECORATION_POSITION_STICKY;
     info.edges  = DECORATION_EDGE_TOP;
     // Above the border's priority, so the border frames the bar and the window together.
     info.priority       = 10001;
     info.reserved       = true;
-    info.desiredExtents = {Vector2D{0.0, m_shown ? sc<double>(*PHEIGHT) : 0.0}, Vector2D{}};
+    info.desiredExtents = {Vector2D{0.0, height()}, Vector2D{}};
     return info;
 }
 
@@ -327,30 +330,35 @@ CHyprTitleBarDecoration::SLayout CHyprTitleBarDecoration::layout(double width) c
 }
 
 void CHyprTitleBarDecoration::draw(PHLMONITOR pMonitor, float const& a) {
+    const auto WINDOW = owningWindow();
+    if (!WINDOW)
+        return;
+
+    drawAt(pMonitor, barBoxGlobal().translate(-pMonitor->m_position + WINDOW->presentation().floatingOffset()).scale(pMonitor->m_scale).round(),
+           WINDOW->presentation().rounding() * pMonitor->m_scale, a);
+}
+
+void CHyprTitleBarDecoration::drawAt(PHLMONITOR pMonitor, const CBox& barPx, double rounding, float a) {
     static auto PACTIVE   = CConfigValue<Config::INTEGER>("decoration:titlebar:col.active");
     static auto PINACTIVE = CConfigValue<Config::INTEGER>("decoration:titlebar:col.inactive");
 
     const auto  WINDOW = owningWindow();
-    if (!m_shown || !WINDOW || m_assignedBox.empty())
+    if (!m_shown || !WINDOW || m_assignedBox.empty() || barPx.w < 1 || barPx.h < 1)
         return;
 
     const bool FOCUSED = Desktop::focusState()->window() == WINDOW;
-    auto       barPx   = barBoxGlobal().translate(-pMonitor->m_position + WINDOW->presentation().floatingOffset()).scale(pMonitor->m_scale).round();
-    if (barPx.w < 1 || barPx.h < 1)
-        return;
 
     CHyprColor background = FOCUSED ? CHyprColor(sc<uint64_t>(*PACTIVE)) : colorOr(*PINACTIVE, *PACTIVE);
     background.a *= a;
 
     // Extend the rounded shape past the clip to square its bottom corners.
-    const double                ROUNDING = WINDOW->presentation().rounding() * pMonitor->m_scale;
-    const double                OVERLAP  = std::ceil(ROUNDING) + 1;
+    const double                OVERLAP = std::ceil(rounding) + 1;
 
     CRectPassElement::SRectData rect;
     rect.color         = background;
     rect.box           = {barPx.x, barPx.y, barPx.w, barPx.h + OVERLAP};
     rect.clipBox       = barPx;
-    rect.round         = sc<int>(std::round(ROUNDING));
+    rect.round         = sc<int>(std::round(rounding));
     rect.roundingPower = WINDOW->presentation().roundingPower();
     g_pHyprRenderer->addPassElement(makeUnique<CRectPassElement>(rect));
 

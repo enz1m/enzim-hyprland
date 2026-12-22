@@ -184,6 +184,10 @@ bool CWindowPresentation::titleBarShown() const {
     return m_titleBarDecoration && m_titleBarDecoration->shown();
 }
 
+SP<CHyprTitleBarDecoration> CWindowPresentation::titleBar() const {
+    return titleBarShown() ? m_titleBarDecoration : nullptr;
+}
+
 SP<CHyprTitleBarDecoration> CWindowPresentation::titleBarAt(const Vector2D& pos) const {
     return m_titleBarDecoration && m_titleBarDecoration->acceptsInputAt(pos) ? m_titleBarDecoration : nullptr;
 }

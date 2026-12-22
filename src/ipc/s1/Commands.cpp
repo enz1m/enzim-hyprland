@@ -72,6 +72,7 @@ using namespace Hyprutils::String;
 #include "../../notification/NotificationOverlay.hpp"
 #include "../../render/Renderer.hpp"
 #include "../../render/OpenGL.hpp"
+#include "../../render/decorations/CHyprTitleBarDecoration.hpp"
 #include "../../layout/space/Space.hpp"
 #include "../../layout/algorithm/Algorithm.hpp"
 #include "../../layout/algorithm/TiledAlgorithm.hpp"
@@ -394,6 +395,7 @@ std::string CCommandFormatter::getWindowData(PHLWINDOW w, eHyprCtlOutputFormat f
     };
 
     const auto METADATA          = w->backend().metadata();
+    const auto TITLE_BAR         = w->presentation().titleBar();
     const bool VISIBLE           = w->mapped() && w->acceptsInput() && w->alphaNonZero();
     const auto WORKSPACE_ADDRESS = w->workspaceAddress();
 
@@ -407,6 +409,7 @@ std::string CCommandFormatter::getWindowData(PHLWINDOW w, eHyprCtlOutputFormat f
     "acceptsInput": {},
     "at": [{}, {}],
     "size": [{}, {}],
+    "titleBar": {},
     "workspace": {{
         "address": "{}",{}
         "type": "{}",
@@ -440,7 +443,8 @@ std::string CCommandFormatter::getWindowData(PHLWINDOW w, eHyprCtlOutputFormat f
 }},)#",
             rc<uintptr_t>(w.get()), (w->mapped() ? "true" : "false"), (w->isHidden() ? "true" : "false"), (VISIBLE ? "true" : "false"), (w->acceptsInput() ? "true" : "false"),
             sc<int>(w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL).x), sc<int>(w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL).y),
-            sc<int>(w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL).x), sc<int>(w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL).y), escapeJSONStrings(WORKSPACE_ADDRESS),
+            sc<int>(w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL).x), sc<int>(w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL).y),
+            sc<int>(TITLE_BAR ? TITLE_BAR->height() : 0), escapeJSONStrings(WORKSPACE_ADDRESS),
             (w->m_workspace && w->m_workspace->numberedID() ? std::format("\n        \"id\": {},", *w->m_workspace->numberedID()) : ""),
             (w->m_workspace ? Workspace::workspaceTypeToString(w->m_workspace->type()) : ""), escapeJSONStrings(!w->m_workspace ? "" : w->m_workspace->displayName()),
             (sc<int>(w->isFloating()) == 1 ? "true" : "false"), w->monitorID(), escapeJSONStrings(w->metadata().appID()), escapeJSONStrings(w->metadata().title()),

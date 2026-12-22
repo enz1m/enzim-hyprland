@@ -54,6 +54,8 @@ class CHyprTitleBarDecoration : public IHyprWindowDecoration {
     virtual void                       onWindowMap();
 
     bool                               shown() const;
+    double                             height() const; // layout px, 0 while hidden
+    void                               drawAt(PHLMONITOR monitor, const CBox& barPx, double rounding, float a);
     bool                               acceptsInputAt(const Vector2D& pos) const;
     void refresh();
 

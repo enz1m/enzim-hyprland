@@ -139,11 +139,11 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client
     return getManagedSession(SHARE_REGION, client, monitor, nullptr, captureBox);
 }
 
-WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, PHLWINDOW window) {
-    return getManagedSession(SHARE_WINDOW, client, nullptr, window, {});
+WP<CScreenshareSession> CScreenshareManager::getManagedSession(wl_client* client, PHLWINDOW window, bool titleBar) {
+    return getManagedSession(SHARE_WINDOW, client, nullptr, window, {}, titleBar);
 }
 
-WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox) {
+WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox, bool titleBar) {
     if (type == SHARE_NONE || (type != SHARE_WINDOW && !CCaptureTarget::available(monitor, *State::monitorState())))
         return {};
 
@@ -158,7 +158,7 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType 
 
         switch (type) {
             case SHARE_MONITOR: return session->m_session->m_monitor == monitor;
-            case SHARE_WINDOW: return session->m_session->m_window == window;
+            case SHARE_WINDOW: return session->m_session->m_window == window && session->m_session->m_titleBar == titleBar;
             case SHARE_REGION: return session->m_session->m_monitor == monitor && session->m_session->m_captureBox == captureBox;
             case SHARE_NONE:
             default: return false;
@@ -171,7 +171,7 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType 
         UP<CScreenshareSession> session;
         switch (type) {
             case SHARE_MONITOR: session = UP<CScreenshareSession>(new CScreenshareSession(monitor, client)); break;
-            case SHARE_WINDOW: session = UP<CScreenshareSession>(new CScreenshareSession(window, client)); break;
+            case SHARE_WINDOW: session = UP<CScreenshareSession>(new CScreenshareSession(window, client, titleBar)); break;
             case SHARE_REGION: session = UP<CScreenshareSession>(new CScreenshareSession(monitor, captureBox, client)); break;
             case SHARE_NONE:
             default: return {};

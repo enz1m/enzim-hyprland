@@ -5,6 +5,7 @@
 #include "../../protocols/ColorManagement.hpp"
 #include "../../Compositor.hpp"
 #include "../../render/Renderer.hpp"
+#include "../../render/decorations/CHyprTitleBarDecoration.hpp"
 #include "../../render/OpenGL.hpp"
 #include "../../output/Monitor.hpp"
 #include "../../output/MonitorResources.hpp"
@@ -348,7 +349,10 @@ void CScreenshareFrame::renderWindow() {
     g_pHyprRenderer->setViewport(0, 0, m_bufferSize.x, m_bufferSize.y);
 
     g_pHyprRenderer->m_bBlockSurfaceFeedback = g_pHyprRenderer->shouldRenderWindow(PWINDOW); // block the feedback to avoid spamming the surface if it's visible
-    g_pHyprRenderer->renderWindow(PWINDOW, PMONITOR, NOW, false, Render::RENDER_PASS_ALL, true, true);
+    g_pHyprRenderer->renderWindow(PWINDOW, PMONITOR, NOW, false, Render::RENDER_PASS_ALL, true, true, Vector2D{0.0, m_session->m_titleBarPx / PMONITOR->m_scale});
+    // Square corners: the client that shows the picture rounds the whole window.
+    if (const auto BAR = PWINDOW->presentation().titleBar(); BAR && m_session->m_titleBarPx > 0)
+        BAR->drawAt(PMONITOR, {0, 0, m_bufferSize.x, m_session->m_titleBarPx}, 0, 1.F);
     g_pHyprRenderer->m_bBlockSurfaceFeedback = false;
 
     if (!m_overlayCursor)

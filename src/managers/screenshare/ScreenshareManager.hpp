@@ -63,7 +63,7 @@ namespace Screenshare {
       private:
         CScreenshareSession(PHLMONITOR monitor, wl_client* client);
         CScreenshareSession(PHLMONITOR monitor, CBox captureRegion, wl_client* client);
-        CScreenshareSession(PHLWINDOW window, wl_client* client);
+        CScreenshareSession(PHLWINDOW window, wl_client* client, bool titleBar = false);
 
         WP<CScreenshareSession>  m_self;
         bool                     m_stopped = false;
@@ -71,6 +71,8 @@ namespace Screenshare {
         eScreenshareType         m_type = SHARE_NONE;
         PHLMONITORREF            m_monitor;
         PHLWINDOWREF             m_window;
+        bool                     m_titleBar   = false; // include the title bar drawn by the compositor
+        double                   m_titleBarPx = 0;
         CBox                     m_captureBox = {}; // given capture area in logical coordinates (see xdg_output)
 
         wl_client*               m_client = nullptr;
@@ -226,7 +228,7 @@ namespace Screenshare {
 
         WP<CScreenshareSession> getManagedSession(wl_client* client, PHLMONITOR monitor);
         WP<CScreenshareSession> getManagedSession(wl_client* client, PHLMONITOR monitor, CBox captureBox);
-        WP<CScreenshareSession> getManagedSession(wl_client* client, PHLWINDOW window);
+        WP<CScreenshareSession> getManagedSession(wl_client* client, PHLWINDOW window, bool titleBar = false);
 
         UP<CCursorshareSession> newCursorSession(wl_client* client, WP<CWLPointerResource> pointer);
 
@@ -255,7 +257,7 @@ namespace Screenshare {
         };
 
         std::vector<UP<SManagedSession>> m_managedSessions;
-        WP<CScreenshareSession>          getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox);
+        WP<CScreenshareSession>          getManagedSession(eScreenshareType type, wl_client* client, PHLMONITOR monitor, PHLWINDOW window, CBox captureBox, bool titleBar = false);
 
         friend class CScreenshareSession;
     };
