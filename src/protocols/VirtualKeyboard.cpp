@@ -1,13 +1,16 @@
 #include "VirtualKeyboard.hpp"
 #include "../managers/ProtocolManager.hpp"
+#include <algorithm>
 #include <filesystem>
-#include <sys/mman.h>
+#include <unistd.h>
 #include "../config/ConfigValue.hpp"
 #include "../config/ConfigManager.hpp"
 #include "../devices/IKeyboard.hpp"
 #include "../helpers/time/Time.hpp"
 #include "../helpers/MiscFunctions.hpp"
 using namespace Hyprutils::OS;
+
+constexpr uint32_t MAX_KEYMAP_SIZE = 4 * 1024 * 1024;
 
 bool               enzuiAllowsVirtualKeyboardEvents(const wl_client* client);
 
@@ -92,16 +95,16 @@ CVirtualKeyboardV1Resource::CVirtualKeyboardV1Resource(SP<CZwpVirtualKeyboardV1>
             return;
         }
 
-        auto keymapData = mmap(nullptr, len, PROT_READ, MAP_PRIVATE, keymapFd.get(), 0);
-        if UNLIKELY (keymapData == MAP_FAILED) {
-            LOG(Log::ERR, "keymapData alloc failed");
+        // read instead of mapping, a client that shrinks its file would otherwise raise SIGBUS here
+        std::string keymapData(std::min<size_t>(len, MAX_KEYMAP_SIZE), '\0');
+        if UNLIKELY (len > MAX_KEYMAP_SIZE || pread(keymapFd.get(), keymapData.data(), len, 0) != sc<ssize_t>(len)) {
+            LOG(Log::ERR, "Couldn't read a keymap of {} bytes", len);
             xkb_context_unref(xkbContext);
             r->noMemory();
             return;
         }
 
-        auto xkbKeymap = xkb_keymap_new_from_string(xkbContext, sc<const char*>(keymapData), XKB_KEYMAP_FORMAT_TEXT_V2, XKB_KEYMAP_COMPILE_NO_FLAGS);
-        munmap(keymapData, len);
+        auto xkbKeymap = xkb_keymap_new_from_string(xkbContext, keymapData.c_str(), XKB_KEYMAP_FORMAT_TEXT_V2, XKB_KEYMAP_COMPILE_NO_FLAGS);
 
         if UNLIKELY (!xkbKeymap) {
             LOG(Log::ERR, "xkbKeymap creation failed");

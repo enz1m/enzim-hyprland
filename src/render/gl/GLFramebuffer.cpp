@@ -156,7 +156,7 @@ bool CGLFramebuffer::readPixels(CHLBufferReference buffer, uint32_t offsetX, uin
         return false;
     }
 
-    auto [pixelData, fmt, bufLen] = buffer->beginDataPtr(0); // no need for end, cuz it's shm
+    auto [pixelData, fmt, bufLen] = buffer->beginDataPtr(0);
     if (!pixelData) {
         LOG(Log::ERR, "Can't copy: failed to get shm data pointer");
         return false;
@@ -260,6 +260,13 @@ bool CGLFramebuffer::readPixels(CHLBufferReference buffer, uint32_t offsetX, uin
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
     g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    // The frame is lost, but a client that ran out of room can still handle a failed copy, so don't raise a protocol error.
+    if (!buffer->good()) {
+        LOG(Log::ERR, "Can't copy: the client's shm buffer is gone");
+        return false;
+    }
+
     return true;
 }
 

@@ -8,6 +8,8 @@
 */
 
 #include <hyprutils/os/FileDescriptor.hpp>
+#include <atomic>
+#include <csignal>
 #include <memory>
 #include <vector>
 #include <cstdint>
@@ -22,6 +24,8 @@ class CSHMPool {
   public:
     CSHMPool() = delete;
     CSHMPool(Hyprutils::OS::CFileDescriptor fd, size_t size);
+    CSHMPool(const CSHMPool&)            = delete;
+    CSHMPool& operator=(const CSHMPool&) = delete;
     ~CSHMPool();
 
     Hyprutils::OS::CFileDescriptor m_fd;
@@ -29,6 +33,15 @@ class CSHMPool {
     void*                          m_data = nullptr;
 
     void                           resize(size_t size);
+
+    // true once the client's file could not back its mapping. The mapping then reads as zeroes and no longer reaches the client.
+    bool lost() const;
+
+  private:
+    static void       onSigbus(int sig, siginfo_t* info, void* context);
+
+    std::atomic<bool> m_lost = false;
+    CSHMPool*         m_next = nullptr;
 };
 
 class CWLSHMBuffer : public IHLBuffer {

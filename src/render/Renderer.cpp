@@ -940,7 +940,9 @@ SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer, 
 
         auto [pixelData, fmt, bufLen] = buffer->beginDataPtr(0);
 
-        return createTexture(fmt, pixelData, bufLen, shm.size, keepDataCopy, buffer->opaque);
+        auto tex = createTexture(fmt, pixelData, bufLen, shm.size, keepDataCopy, buffer->opaque);
+        buffer->endDataPtr();
+        return tex;
     }
 
     auto tex = createTexture(attrs, buffer->opaque);

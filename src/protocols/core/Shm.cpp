@@ -1,5 +1,6 @@
 #include "Shm.hpp"
 #include <algorithm>
+#include <cerrno>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <drm_fourcc.h>
@@ -11,6 +12,10 @@
 
 using namespace Hyprgraphics::Egl;
 using namespace Hyprutils::OS;
+
+// Every mapped pool. Changed only on the main thread, read by the SIGBUS handler.
+static std::atomic<CSHMPool*> mappedPools = nullptr;
+static struct sigaction       previousSigbus;
 
 CWLSHMBuffer::CWLSHMBuffer(WP<CWLSHMPoolResource> pool_, uint32_t id, int32_t offset_, const Vector2D& size_, int32_t stride_, uint32_t fmt_) {
     if UNLIKELY (!pool_)
@@ -67,11 +72,12 @@ std::tuple<uint8_t*, uint32_t, size_t> CWLSHMBuffer::beginDataPtr(uint32_t flags
 }
 
 void CWLSHMBuffer::endDataPtr() {
-    ;
+    if UNLIKELY (m_pool->lost() && m_resource && m_resource->good())
+        wl_resource_post_error(m_resource->getResource(), WL_SHM_ERROR_INVALID_FD, "error accessing SHM buffer");
 }
 
 bool CWLSHMBuffer::good() {
-    return m_resource && m_resource->good() && m_pool && m_pool->m_data != MAP_FAILED;
+    return m_resource && m_resource->good() && m_pool && m_pool->m_data != MAP_FAILED && !m_pool->lost();
 }
 
 void CWLSHMBuffer::update(const CRegion& damage) {
@@ -79,10 +85,31 @@ void CWLSHMBuffer::update(const CRegion& damage) {
 }
 
 CSHMPool::CSHMPool(CFileDescriptor fd_, size_t size_) : m_fd(std::move(fd_)), m_size(size_), m_data(mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, m_fd.get(), 0)) {
-    ;
+    static const bool HANDLED = [] {
+        struct sigaction action = {};
+        action.sa_sigaction     = onSigbus;
+        action.sa_flags         = SA_SIGINFO | SA_NODEFER;
+        sigemptyset(&action.sa_mask);
+        return sigaction(SIGBUS, &action, &previousSigbus) == 0;
+    }();
+
+    if UNLIKELY (!HANDLED)
+        LOG(Log::ERR, "Couldn't guard shm pools against SIGBUS");
+
+    m_next      = mappedPools;
+    mappedPools = this;
 }
 
 CSHMPool::~CSHMPool() {
+    if (mappedPools == this)
+        mappedPools = m_next;
+    else {
+        auto* previous = mappedPools.load();
+        while (previous->m_next != this)
+            previous = previous->m_next;
+        previous->m_next = m_next;
+    }
+
     if (m_data != MAP_FAILED)
         munmap(m_data, m_size);
 }
@@ -95,9 +122,41 @@ void CSHMPool::resize(size_t size_) {
 
     m_size = size_;
     m_data = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, m_fd.get(), 0);
+    m_lost = false;
 
     if UNLIKELY (m_data == MAP_FAILED)
         LOG(Log::ERR, "Couldn't mmap {} bytes from fd {} of shm client", m_size, m_fd.get());
+}
+
+bool CSHMPool::lost() const {
+    return m_lost;
+}
+
+// A client can truncate the file behind its pool, or the filesystem can have no room left for a page of it. Touching such a
+// page raises SIGBUS here, so put zeroes in place of that pool and carry on. Only async-signal-safe calls are allowed.
+void CSHMPool::onSigbus(int sig, siginfo_t* info, void* context) {
+    const auto ERRNO = errno;
+    const auto ADDR  = rc<uintptr_t>(info->si_addr);
+
+    // si_code is positive only for a real fault, and si_addr means nothing otherwise
+    for (auto* pool = info->si_code > 0 ? mappedPools.load() : nullptr; pool; pool = pool->m_next) {
+        const auto START = rc<uintptr_t>(pool->m_data);
+        if (pool->m_data == MAP_FAILED || ADDR < START || ADDR - START >= pool->m_size)
+            continue;
+
+        if (mmap(pool->m_data, pool->m_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS, -1, 0) == MAP_FAILED)
+            break;
+
+        pool->m_lost = true;
+        errno        = ERRNO;
+        return;
+    }
+
+    // not a client's memory: returning repeats the fault under the previous handler
+    sigaction(SIGBUS, &previousSigbus, nullptr);
+    if (info->si_code <= 0)
+        raise(sig);
+    errno = ERRNO;
 }
 
 static int shmIsSizeValid(CFileDescriptor& fd, int32_t size) {

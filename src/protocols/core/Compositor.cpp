@@ -804,7 +804,6 @@ void CWLSurfaceResource::updateCursorShm(CRegion damage) {
 
     damage.intersect(CBox{0, 0, buf->size.x, buf->size.y});
 
-    // no need to end, shm.
     auto [pixelData, fmt, bufLen] = buf->beginDataPtr(0);
 
     shmData.resize(bufLen);
@@ -825,6 +824,8 @@ void CWLSurfaceResource::updateCursorShm(CRegion damage) {
             }
         });
     }
+
+    buf->endDataPtr();
 }
 
 void CWLSurfaceResource::presentFeedback(const Time::steady_tp& when, PHLMONITOR pMonitor, bool discarded) {
