@@ -518,6 +518,8 @@ void CTabletV2Protocol::tilt(SP<CTabletTool> tool, const Vector2D& value) {
 }
 
 void CTabletV2Protocol::up(SP<CTabletTool> tool) {
+    g_pSeatManager->clearContactSerials(WP<CTabletTool>{tool});
+
     for (auto const& t : m_tools) {
         if (t->m_tool != tool || !t->m_current)
             continue;
@@ -532,7 +534,9 @@ void CTabletV2Protocol::down(SP<CTabletTool> tool) {
         if (t->m_tool != tool || !t->m_current || !g_pSessionLockManager->allowsInput(t->m_lastSurf.lock()))
             continue;
 
-        auto serial = g_pSeatManager->nextSerial(g_pSeatManager->seatResourceForClient(t->m_resource->client()));
+        const auto SEAT   = g_pSeatManager->seatResourceForClient(t->m_resource->client());
+        auto       serial = g_pSeatManager->nextSerial(SEAT);
+        g_pSeatManager->recordContactSerial(SEAT, serial, t->m_lastSurf.lock(), WP<CTabletTool>{tool});
         t->m_resource->sendDown(serial);
         t->queueFrame();
     }

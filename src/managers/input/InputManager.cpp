@@ -1689,6 +1689,7 @@ void CInputManager::destroyPointer(SP<IPointer> mouse) {
 
 void CInputManager::destroyTouchDevice(SP<ITouch> touch) {
     CHyprTitleBarDecoration::cancelContacts(touch.get());
+    std::erase_if(m_heldTouches, [&touch](const auto& held) { return held.first.first == touch.get(); });
     LOG(Log::DEBUG, "Touch device at {:x} removed", rc<uintptr_t>(touch.get()));
 
     std::erase_if(m_touches, [touch](const auto& other) { return other == touch; });

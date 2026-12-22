@@ -2,6 +2,8 @@
 
 #include "../../defines.hpp"
 #include <list>
+#include <map>
+#include <optional>
 #include <any>
 #include "../../helpers/WLClasses.hpp"
 #include "../../helpers/time/Timer.hpp"
@@ -14,6 +16,10 @@
 #include "../../devices/Tablet.hpp"
 #include "../SessionLockManager.hpp"
 #include "../SeatManager.hpp"
+
+namespace Layout {
+    enum eRectCorner : uint8_t;
+}
 
 class CPointerConstraint;
 class CIdleInhibitor;
@@ -155,12 +161,20 @@ class CInputManager {
 
     void               resetClientCursor();
     void               cancelPrivateInputContacts();
+    // Lets a held finger or pen tip move or resize a window for its client.
+    void               beginContactDrag(const HeldContact& contact, PHLWINDOW window, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge = std::nullopt);
     void               onTabletAxis(CTablet::SAxisEvent);
     void               onTabletProximity(CTablet::SProximityEvent);
     void               onTabletTip(CTablet::STipEvent);
     void               onTabletButton(CTablet::SButtonEvent);
 
     STouchData         m_touchData;
+
+    struct SHeldTouch {
+        PHLMONITORREF monitor;
+        Vector2D      pos;
+    };
+    std::map<std::pair<const IHID*, int32_t>, SHeldTouch> m_heldTouches;
 
     // for refocus to be forced
     PHLWINDOWREF                 m_forcedFocus;

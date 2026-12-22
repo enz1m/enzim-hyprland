@@ -58,8 +58,10 @@ namespace {
         bool                       sendCommand(const std::string& command);
         std::optional<std::string> waitLineContaining(const std::string& marker, int timeoutMs = 1500);
         std::optional<uint32_t>    waitButtonSerial();
+        std::optional<uint32_t>    waitTouchSerial();
         std::optional<SStatus>     status();
         bool                       requestMove();
+        bool                       requestMoveWithSerial(uint32_t serial);
         bool                       requestResize(const std::string& edge);
         bool                       requestResizeWithSerial(uint32_t serial, const std::string& edge);
         bool                       requestRawResize(uint32_t edge);
@@ -138,6 +140,10 @@ static bool moveCursor(int x, int y) {
 
 static bool click(uint32_t button, bool pressed) {
     return getFromSocket(std::format("/eval hl.plugin.test.click({}, {})", button, pressed ? 1 : 0)) == "ok";
+}
+
+static bool touch(const std::string& action, int x, int y) {
+    return getFromSocket(std::format("/eval hl.plugin.test.touch('{}', {}, {})", action, x, y)) == "ok";
 }
 
 static std::optional<int> statusValue(const std::string& line, const std::string& key) {
@@ -308,6 +314,16 @@ std::optional<uint32_t> CClient::waitButtonSerial() {
     } catch (...) { return std::nullopt; }
 }
 
+std::optional<uint32_t> CClient::waitTouchSerial() {
+    const auto LINE = waitLineContaining("touch ");
+    if (!LINE)
+        return std::nullopt;
+
+    try {
+        return std::stoul(LINE->substr(LINE->find("touch ") + 6));
+    } catch (...) { return std::nullopt; }
+}
+
 std::optional<SStatus> CClient::status() {
     if (!sendCommand("status\n"))
         return std::nullopt;
@@ -336,6 +352,10 @@ std::optional<SStatus> CClient::status() {
 
 bool CClient::requestMove() {
     return sendCommand("move\n") && !!waitLineContaining("requested move");
+}
+
+bool CClient::requestMoveWithSerial(uint32_t serial) {
+    return sendCommand(std::format("move-serial {}\n", serial)) && !!waitLineContaining("requested move");
 }
 
 bool CClient::requestResize(const std::string& edge) {
@@ -469,5 +489,49 @@ TEST_CASE(xdgInteractive) {
     EXPECT_NOT(getFromSocket("/clients"), "");
 
     client.reset();
+    Tests::killAllWindows();
+}
+
+TEST_CASE(xdgInteractiveTouch) {
+    Tests::killAllWindows();
+    ASSERT(touch("", 0, 0), true);
+
+    std::optional<CClient> other, client;
+    try {
+        other.emplace();
+        client.emplace();
+    } catch (...) { FAIL_TEST("Couldn't start the xdg-interactive clients"); }
+
+    ASSERT(setClientGeometry(other->pid(), SGeometry{.x = 900, .y = 100, .w = 300, .h = 200}), true);
+    ASSERT(setClientGeometry(client->pid(), SGeometry{.x = 300, .y = 300, .w = 500, .h = 400}), true);
+
+    // Drags the client's window by a finger while `requester` asks for a move, and returns how far it went.
+    const auto DRAG = [&](CClient& requester, std::optional<uint32_t> serial) -> std::pair<std::optional<uint32_t>, int> {
+        focusClient(client->pid());
+        const auto START = activeGeometry();
+        touch("down", START.x + 50, START.y + 50);
+        const auto HELD = client->waitTouchSerial();
+        if (!HELD || !requester.requestMoveWithSerial(serial.value_or(*HELD)))
+            return {HELD, -1};
+        requester.status();
+        touch("motion", START.x + 110, START.y + 90);
+        touch("motion", START.x + 170, START.y + 130);
+        touch("up", 0, 0);
+        focusClient(client->pid());
+        return {HELD, activeGeometry().x - START.x};
+    };
+
+    const auto [SERIAL, MOVED] = DRAG(*client, std::nullopt);
+    ASSERT(SERIAL.has_value(), true);
+    EXPECT_MAX_DELTA(MOVED, 120, 5);
+    EXPECT(client->waitLineContaining("cancelled").has_value(), true);
+
+    NLog::log("{}Testing serials of a lifted finger and of another client", Colors::GREEN);
+    EXPECT(DRAG(*client, SERIAL).second, 0);
+    EXPECT(DRAG(*other, std::nullopt).second, 0);
+    EXPECT(client->waitLineContaining("cancelled", 200).has_value(), false);
+
+    client.reset();
+    other.reset();
     Tests::killAllWindows();
 }

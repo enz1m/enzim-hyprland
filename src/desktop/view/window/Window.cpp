@@ -144,8 +144,8 @@ void CWindow::attachBackendListeners() {
     m_backendListeners.configureRequest  = m_backend->m_events.configureRequest.listen([this](const auto& box) { onConfigureRequest(box); });
     m_backendListeners.geometryChanged   = m_backend->m_events.geometryChanged.listen([this](const auto& box) { onGeometryChanged(box); });
     m_backendListeners.activationRequest = m_backend->m_events.activationRequest.listen([this] { onActivationRequest(); });
-    m_backendListeners.moveRequest       = m_backend->m_events.moveRequest.listen([this] { onMoveRequest(); });
-    m_backendListeners.resizeRequest     = m_backend->m_events.resizeRequest.listen([this](eBackendResizeEdge edge) { onResizeRequest(edge); });
+    m_backendListeners.moveRequest       = m_backend->m_events.moveRequest.listen([this](const auto& contact) { onMoveRequest(contact); });
+    m_backendListeners.resizeRequest     = m_backend->m_events.resizeRequest.listen([this](eBackendResizeEdge edge, const auto& contact) { onResizeRequest(edge, contact); });
     m_backendListeners.newPopup          = m_backend->m_events.newPopup.listen([this](const auto& popup) {
         if (popupHead())
             popupHead()->onNewPopup(popup);
@@ -2025,24 +2025,30 @@ void CWindow::onActivationRequest() {
     activate();
 }
 
-void CWindow::onMoveRequest() {
+void CWindow::onMoveRequest(const std::optional<HeldContact>& contact) {
     if (!m_isMapped || isHidden() || g_layoutManager->dragController()->target())
         return;
 
     if (m_ruleApplicator->noXdgDrags().valueOrDefault())
         return;
 
-    g_layoutManager->beginDragTarget(layoutTarget(), MBIND_MOVE, std::nullopt, true);
+    if (contact)
+        g_pInputManager->beginContactDrag(*contact, m_self.lock(), MBIND_MOVE);
+    else
+        g_layoutManager->beginDragTarget(layoutTarget(), MBIND_MOVE, std::nullopt, true);
 }
 
-void CWindow::onResizeRequest(eBackendResizeEdge edge) {
+void CWindow::onResizeRequest(eBackendResizeEdge edge, const std::optional<HeldContact>& contact) {
     if (!m_isMapped || isHidden() || g_layoutManager->dragController()->target())
         return;
 
     if (m_ruleApplicator->noXdgDrags().valueOrDefault())
         return;
 
-    g_layoutManager->beginDragTarget(layoutTarget(), MBIND_RESIZE, backendResizeEdgeToCorner(edge), true);
+    if (contact)
+        g_pInputManager->beginContactDrag(*contact, m_self.lock(), MBIND_RESIZE, backendResizeEdgeToCorner(edge));
+    else
+        g_layoutManager->beginDragTarget(layoutTarget(), MBIND_RESIZE, backendResizeEdgeToCorner(edge), true);
 }
 
 void CWindow::onGeometryChanged(const CBox& box) {

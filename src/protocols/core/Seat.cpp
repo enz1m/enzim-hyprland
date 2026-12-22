@@ -44,6 +44,7 @@ void CWLTouchResource::sendDown(SP<CWLSurfaceResource> surface, uint32_t timeMs,
     const auto SERIAL = g_pSeatManager->nextSerial(m_owner.lock());
     if (userPress)
         PROTO::activation->recordInputSerial(m_owner.lock(), SERIAL, surface);
+    g_pSeatManager->recordContactSerial(m_owner.lock(), SERIAL, surface, id);
 
     m_resource->sendDown(SERIAL, timeMs, surface->getResource().get(), id, wl_fixed_from_double(local.x), wl_fixed_from_double(local.y));
 
@@ -94,6 +95,9 @@ void CWLTouchResource::sendCancel() {
         return;
 
     m_resource->sendCancel();
+    m_currentSurface.reset();
+    m_listeners.destroySurface.reset();
+    m_fingers = 0;
 }
 
 void CWLTouchResource::sendShape(int32_t id, const Vector2D& shape) {

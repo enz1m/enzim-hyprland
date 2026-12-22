@@ -596,6 +596,24 @@ bool CHyprTitleBarDecoration::beginContact(Contact contact, PHLWINDOW window, co
     return true;
 }
 
+bool CHyprTitleBarDecoration::beginClientContact(Contact contact, PHLWINDOW window, const Vector2D& pos, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge,
+                                                 PHLMONITOR monitor) {
+    if (!window || g_pSessionLockManager->isSessionLocked() || s_contacts.contains(contact))
+        return false;
+
+    s_contacts.emplace(contact, SContact{.monitor = monitor, .start = pos, .pos = pos, .primary = true, .clientWindow = window, .clientMode = mode, .clientEdge = edge});
+    return true;
+}
+
+bool CHyprTitleBarDecoration::beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor) {
+    static auto PRESIZEONBORDER = CConfigValue<Config::INTEGER>("general:resize_on_border");
+    if (!*PRESIZEONBORDER || !window || window->backend().traits().overrideRedirect || Fullscreen::controller()->isFullscreen(window) ||
+        window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT).containsPoint(pos) || window->hasPopupAt(pos))
+        return false;
+
+    return beginClientContact(contact, window, pos, MBIND_RESIZE, std::nullopt, monitor);
+}
+
 bool CHyprTitleBarDecoration::moveTouchContact(Contact contact, const Vector2D& normalizedPos) {
     const auto IT = s_contacts.find(contact);
     if (IT == s_contacts.end())
@@ -611,10 +629,12 @@ bool CHyprTitleBarDecoration::moveContact(Contact contact, const Vector2D& pos) 
     if (IT == s_contacts.end())
         return false;
 
-    auto&      grab = IT->second;
-    const auto BAR  = grab.owner.lock();
-    grab.pos        = pos;
-    if (!BAR || !BAR->shown() || !validMapped(BAR->owningWindow()) || BAR->owningWindow()->isHidden() || g_pSessionLockManager->isSessionLocked()) {
+    auto&      grab   = IT->second;
+    const auto BAR    = grab.owner.lock();
+    const bool CLIENT = grab.clientMode.has_value();
+    const auto WINDOW = CLIENT ? grab.clientWindow.lock() : BAR && BAR->shown() ? BAR->owningWindow() : nullptr;
+    grab.pos          = pos;
+    if (!validMapped(WINDOW) || WINDOW->isHidden() || g_pSessionLockManager->isSessionLocked()) {
         grab.moved = true;
         if (s_dragContact == contact)
             g_layoutManager->endDragTarget();
@@ -633,19 +653,22 @@ bool CHyprTitleBarDecoration::moveContact(Contact contact, const Vector2D& pos) 
         return true;
 
     grab.moved = true;
-    BAR->m_lastTap.reset();
-    const auto WINDOW = BAR->owningWindow();
-    if (!validMapped(WINDOW) || WINDOW->isHidden() || DRAG->target() || WINDOW->m_ruleApplicator->noXdgDrags().valueOrDefault())
+    if (BAR)
+        BAR->m_lastTap.reset();
+    if (DRAG->target() || WINDOW->m_ruleApplicator->noXdgDrags().valueOrDefault())
         return true;
 
-    const auto                         BOX   = BAR->barBoxGlobal();
-    const auto                         LOCAL = grab.start - BOX.pos();
-    std::optional<Layout::eRectCorner> edge;
-    if (LOCAL.y < RESIZE_GRAB && WINDOW->isFloating() && !Fullscreen::controller()->isFullscreen(WINDOW))
-        edge = LOCAL.x < RESIZE_CORNER ? Layout::CORNER_TOPLEFT : LOCAL.x > BOX.w - RESIZE_CORNER ? Layout::CORNER_TOPRIGHT : Layout::CORNER_TOP;
+    auto edge = grab.clientEdge;
+    if (!CLIENT) {
+        const auto BOX   = BAR->barBoxGlobal();
+        const auto LOCAL = grab.start - BOX.pos();
+        if (LOCAL.y < RESIZE_GRAB && WINDOW->isFloating() && !Fullscreen::controller()->isFullscreen(WINDOW))
+            edge = LOCAL.x < RESIZE_CORNER ? Layout::CORNER_TOPLEFT : LOCAL.x > BOX.w - RESIZE_CORNER ? Layout::CORNER_TOPRIGHT : Layout::CORNER_TOP;
+    }
+    const auto MODE = CLIENT ? *grab.clientMode : edge ? MBIND_RESIZE : MBIND_MOVE;
 
     const auto START = Fullscreen::controller()->isFullscreen(WINDOW) || !WINDOW->isFloating() ? pos : grab.start;
-    DRAG->dragBegin(WINDOW->layoutTarget(), edge ? MBIND_RESIZE : MBIND_MOVE, edge, true, START);
+    DRAG->dragBegin(WINDOW->layoutTarget(), MODE, edge, true, START);
     if (DRAG->target() == WINDOW->layoutTarget()) {
         s_dragContact = contact;
         s_dragEnded   = DRAG->m_events.ended.listen([] { s_dragContact.reset(); });

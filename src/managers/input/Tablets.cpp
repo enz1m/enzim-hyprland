@@ -35,7 +35,29 @@ void CInputManager::cancelPrivateInputContacts() {
         tool->m_isDown = false;
         tool->m_buttonsDown.clear();
     }
+    m_heldTouches.clear();
     m_touchData = {};
+}
+
+void CInputManager::beginContactDrag(const HeldContact& contact, PHLWINDOW window, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge) {
+    if (const auto* tool = std::get_if<WP<CTabletTool>>(&contact)) {
+        const auto TOOL = tool->lock();
+        if (!TOOL || !TOOL->m_isDown || !CHyprTitleBarDecoration::beginClientContact({TOOL.get(), 0}, window, getMouseCoordsInternal(), mode, edge))
+            return;
+
+        unfocusTool(TOOL);
+        TOOL->m_isDown = false;
+        TOOL->m_buttonsDown.clear();
+        return;
+    }
+
+    const auto IT = std::ranges::find(m_heldTouches, std::get<int32_t>(contact), [](const auto& held) { return held.first.second; });
+    if (IT == m_heldTouches.end() || !CHyprTitleBarDecoration::beginClientContact(IT->first, window, IT->second.pos, mode, edge, IT->second.monitor.lock()))
+        return;
+
+    // The finger belongs to the drag now, so the client must not see its remaining motion.
+    m_heldTouches.clear();
+    g_pSeatManager->sendTouchCancel();
 }
 
 static void focusTool(SP<CTabletTool> tool, SP<CTablet> tablet, SP<CWLSurfaceResource> surf) {
@@ -218,7 +240,10 @@ void CInputManager::onTabletTip(CTablet::STipEvent e) {
 
     if (e.in) {
         refocus();
-        if (m_foundLSToFocus.expired() && CHyprTitleBarDecoration::beginContact({PTOOL.get(), 0}, m_foundWindowToFocus.lock(), getMouseCoordsInternal(), e.timeMs)) {
+        const auto WINDOW = m_foundWindowToFocus.lock();
+        const auto COORDS = getMouseCoordsInternal();
+        if (m_foundLSToFocus.expired() &&
+            (CHyprTitleBarDecoration::beginContact({PTOOL.get(), 0}, WINDOW, COORDS, e.timeMs) || CHyprTitleBarDecoration::beginBorderContact({PTOOL.get(), 0}, WINDOW, COORDS))) {
             unfocusTool(PTOOL);
             return;
         }

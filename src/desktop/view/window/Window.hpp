@@ -283,8 +283,8 @@ namespace Desktop::View {
         void         onConfigureRequest(const CBox& box);
         void         onGeometryChanged(const CBox& box);
         void         onActivationRequest();
-        void         onMoveRequest();
-        void         onResizeRequest(eBackendResizeEdge edge);
+        void         onMoveRequest(const std::optional<HeldContact>& contact);
+        void         onResizeRequest(eBackendResizeEdge edge, const std::optional<HeldContact>& contact);
         void         unmanagedSetGeometry(const CBox& box);
         virtual void onInputBlockStateUpdated(bool blocked) override;
         // For hidden windows and stuff

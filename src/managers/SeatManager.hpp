@@ -5,7 +5,9 @@
 #include "../helpers/signal/Signal.hpp"
 #include "../helpers/math/Math.hpp"
 #include "../protocols/types/DataDevice.hpp"
+#include "../devices/HeldContact.hpp"
 #include "../devices/IKeyboard.hpp"
+#include <optional>
 #include <vector>
 
 constexpr size_t MAX_SERIAL_STORE_LEN = 100;
@@ -115,6 +117,11 @@ class CSeatManager {
     void                clearPointerButtonSerials(SP<CWLSeatResource> seatResource, SP<CWLSurfaceResource> surface, uint32_t button);
     bool                pointerButtonSerialValid(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surface, bool erase = true);
 
+    void                recordContactSerial(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surface, const HeldContact& contact);
+    void                clearContactSerials(const HeldContact& contact);
+    // the contact that got this serial on the surface, as long as it is still down
+    std::optional<HeldContact> contactForSerial(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surface);
+
     void                onSetCursor(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surf, const Vector2D& hotspot);
 
     SP<CWLSeatResource> seatResourceForClient(wl_client* client);
@@ -175,6 +182,12 @@ class CSeatManager {
         WP<CWLSurfaceResource> surface;
     };
 
+    struct SContactSerial {
+        uint32_t               serial = 0;
+        HeldContact            contact;
+        WP<CWLSurfaceResource> surface;
+    };
+
     struct SSeatResourceContainer {
         SSeatResourceContainer(SP<CWLSeatResource>);
 
@@ -182,6 +195,7 @@ class CSeatManager {
         uint32_t                          enterSerial = 0; // remember this forever
         std::vector<uint32_t>             serials;         // old -> new
         std::vector<SPointerButtonSerial> pointerButtonSerials;
+        std::vector<SContactSerial>       contactSerials;
 
         struct {
             CHyprSignalListener destroy;

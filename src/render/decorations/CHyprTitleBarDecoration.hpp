@@ -4,6 +4,10 @@
 #include <map>
 
 class IHID;
+enum eMouseBindMode : int8_t;
+namespace Layout {
+    enum eRectCorner : uint8_t;
+}
 #include "../../helpers/signal/Signal.hpp"
 #include "../Texture.hpp"
 #include <optional>
@@ -34,6 +38,8 @@ class CHyprTitleBarDecoration : public IHyprWindowDecoration {
     using Contact = std::pair<const IHID*, int64_t>;
 
     static bool                        beginContact(Contact contact, PHLWINDOW window, const Vector2D& pos, uint32_t time, bool primary = true, PHLMONITOR monitor = {});
+    static bool beginClientContact(Contact contact, PHLWINDOW window, const Vector2D& pos, eMouseBindMode mode, std::optional<Layout::eRectCorner> edge, PHLMONITOR monitor = {});
+    static bool beginBorderContact(Contact contact, PHLWINDOW window, const Vector2D& pos, PHLMONITOR monitor = {});
     static bool                        moveContact(Contact contact, const Vector2D& pos);
     static bool                        moveTouchContact(Contact contact, const Vector2D& normalizedPos);
     static bool                        endContact(Contact contact, std::optional<Vector2D> pos, uint32_t time, bool cancelled = false);
@@ -97,6 +103,11 @@ class CHyprTitleBarDecoration : public IHyprWindowDecoration {
         std::optional<eControl>     control;
         bool                        primary = false;
         bool                        moved   = false;
+
+        // A drag its client asked for, which has no title bar.
+        PHLWINDOWREF                       clientWindow;
+        std::optional<eMouseBindMode>      clientMode;
+        std::optional<Layout::eRectCorner> clientEdge;
     };
     struct STap {
         const IHID* device = nullptr;

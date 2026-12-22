@@ -43,6 +43,7 @@ struct SWlState {
     Vector2D                       geom = {500, 400};
 
     CSharedPointer<CCWlPointer>    pointer;
+    CSharedPointer<CCWlTouch>      touch;
     uint32_t                       enterSerial        = 0;
     uint32_t                       lastButtonSerial   = 0;
     bool                           requestActive      = false;
@@ -257,6 +258,15 @@ static bool setupToplevel(SWlState& state) {
 }
 
 static bool setupSeat(SWlState& state) {
+    state.wlSeat->setCapabilities([&](CCWlSeat* p, uint32_t capabilities) {
+        if (state.touch || !(capabilities & WL_SEAT_CAPABILITY_TOUCH))
+            return;
+
+        state.touch = makeShared<CCWlTouch>(state.wlSeat->sendGetTouch());
+        state.touch->setDown([](CCWlTouch* p, uint32_t serial, uint32_t time, wl_proxy* surf, int32_t id, wl_fixed_t x, wl_fixed_t y) { clientLog("touch {}", serial); });
+        state.touch->setCancel([](CCWlTouch* p) { clientLog("cancelled"); });
+    });
+
     state.pointer = makeShared<CCWlPointer>(state.wlSeat->sendGetPointer());
     if (!state.pointer->resource())
         return false;

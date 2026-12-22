@@ -6,6 +6,7 @@
 #include <hyprutils/math/Edges.hpp>
 #include "WaylandProtocol.hpp"
 #include "xdg-shell.hpp"
+#include "../devices/HeldContact.hpp"
 #include "../helpers/math/Math.hpp"
 #include "../helpers/signal/Signal.hpp"
 #include "types/SurfaceRole.hpp"
@@ -48,14 +49,16 @@ class CXDGPositionerRules {
 };
 
 struct SXDGToplevelMoveRequest {
-    SP<CWLSeatResource> seat;
-    uint32_t            serial = 0;
+    SP<CWLSeatResource>        seat;
+    uint32_t                   serial = 0;
+    std::optional<HeldContact> contact; // none for the pointer
 };
 
 struct SXDGToplevelResizeRequest {
-    SP<CWLSeatResource>   seat;
-    uint32_t              serial = 0;
-    xdgToplevelResizeEdge edges  = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
+    SP<CWLSeatResource>        seat;
+    uint32_t                   serial = 0;
+    xdgToplevelResizeEdge      edges  = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
+    std::optional<HeldContact> contact; // none for the pointer
 };
 
 class CXDGPopupResource {

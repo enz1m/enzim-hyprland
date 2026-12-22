@@ -226,6 +226,44 @@ bool CSeatManager::pointerButtonSerialValid(SP<CWLSeatResource> seatResource, ui
     return false;
 }
 
+void CSeatManager::recordContactSerial(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surface, const HeldContact& contact) {
+    if (!seatResource || !surface || !serial)
+        return;
+
+    auto container = containerForResource(seatResource);
+
+    ASSERT(container);
+
+    container->contactSerials.emplace_back(SContactSerial{
+        .serial  = serial,
+        .contact = contact,
+        .surface = surface,
+    });
+
+    if (container->contactSerials.size() > MAX_SERIAL_STORE_LEN)
+        container->contactSerials.erase(container->contactSerials.begin());
+}
+
+void CSeatManager::clearContactSerials(const HeldContact& contact) {
+    for (const auto& container : m_seatResources)
+        std::erase_if(container->contactSerials, [&contact](const auto& serial) { return serial.contact == contact; });
+}
+
+std::optional<HeldContact> CSeatManager::contactForSerial(SP<CWLSeatResource> seatResource, uint32_t serial, SP<CWLSurfaceResource> surface) {
+    if (!seatResource || !surface || !serial)
+        return std::nullopt;
+
+    const auto CONTAINER = containerForResource(seatResource);
+
+    ASSERT(CONTAINER);
+
+    const auto IT = std::ranges::find(CONTAINER->contactSerials, serial, &SContactSerial::serial);
+    if (IT == CONTAINER->contactSerials.end() || !surfaceInTree(surface, IT->surface.lock()))
+        return std::nullopt;
+
+    return IT->contact;
+}
+
 void CSeatManager::updateCapabilities(uint32_t capabilities) {
     PROTO::seat->updateCapabilities(capabilities);
 }
@@ -580,6 +618,8 @@ void CSeatManager::sendTouchDown(SP<CWLSurfaceResource> surf, uint32_t timeMs, i
 }
 
 void CSeatManager::sendTouchUp(uint32_t timeMs, int32_t id) {
+    clearContactSerials(id);
+
     if (!m_state.touchFocusResource || !allowsSeatInput(m_state.touchFocus.lock()) || m_touchLocks <= 0)
         return;
 
@@ -638,6 +678,9 @@ void CSeatManager::sendTouchFrame() {
 }
 
 void CSeatManager::sendTouchCancel() {
+    for (const auto& container : m_seatResources)
+        std::erase_if(container->contactSerials, [](const auto& serial) { return std::holds_alternative<int32_t>(serial.contact); });
+
     if (!m_state.touchFocusResource) {
         m_listeners.touchSurfaceDestroy.reset();
         m_state.touchFocus.reset();

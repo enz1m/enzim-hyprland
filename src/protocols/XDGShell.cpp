@@ -225,16 +225,18 @@ CXDGToplevelResource::CXDGToplevelResource(SP<CXdgToplevel> resource_, SP<CXDGSu
             return;
         }
 
-        const auto OWNER = m_owner.lock();
-        const auto SURF  = OWNER ? OWNER->m_surface.lock() : nullptr;
-        if (!g_pSeatManager->pointerButtonSerialValid(SEAT, serial, SURF)) {
+        const auto OWNER   = m_owner.lock();
+        const auto SURF    = OWNER ? OWNER->m_surface.lock() : nullptr;
+        const auto CONTACT = g_pSeatManager->contactForSerial(SEAT, serial, SURF);
+        if (!CONTACT && !g_pSeatManager->pointerButtonSerialValid(SEAT, serial, SURF)) {
             LOG(Log::DEBUG, "Ignoring xdg_toplevel.move with an invalid serial");
             return;
         }
 
         m_events.requestMove.emit(SXDGToplevelMoveRequest{
-            .seat   = SEAT,
-            .serial = serial,
+            .seat    = SEAT,
+            .serial  = serial,
+            .contact = CONTACT,
         });
     });
 
@@ -250,17 +252,19 @@ CXDGToplevelResource::CXDGToplevelResource(SP<CXdgToplevel> resource_, SP<CXDGSu
             return;
         }
 
-        const auto OWNER = m_owner.lock();
-        const auto SURF  = OWNER ? OWNER->m_surface.lock() : nullptr;
-        if (!g_pSeatManager->pointerButtonSerialValid(SEAT, serial, SURF)) {
+        const auto OWNER   = m_owner.lock();
+        const auto SURF    = OWNER ? OWNER->m_surface.lock() : nullptr;
+        const auto CONTACT = g_pSeatManager->contactForSerial(SEAT, serial, SURF);
+        if (!CONTACT && !g_pSeatManager->pointerButtonSerialValid(SEAT, serial, SURF)) {
             LOG(Log::DEBUG, "Ignoring xdg_toplevel.resize with an invalid serial");
             return;
         }
 
         m_events.requestResize.emit(SXDGToplevelResizeRequest{
-            .seat   = SEAT,
-            .serial = serial,
-            .edges  = edges,
+            .seat    = SEAT,
+            .serial  = serial,
+            .edges   = edges,
+            .contact = CONTACT,
         });
     });
 

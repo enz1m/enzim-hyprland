@@ -12,6 +12,7 @@
 #include "../../../helpers/signal/Signal.hpp"
 #include "../../../defines.hpp"
 #include "../../DesktopTypes.hpp"
+#include "../../../devices/HeldContact.hpp"
 
 class CWLSurfaceResource;
 
@@ -146,8 +147,8 @@ namespace Desktop::View {
             CSignalT<CBox>                   configureRequest;
             CSignalT<CBox>                   geometryChanged;
             CSignalT<>                       activationRequest;
-            CSignalT<>                       moveRequest;
-            CSignalT<eBackendResizeEdge>     resizeRequest;
+            CSignalT<std::optional<HeldContact>>                     moveRequest;
+            CSignalT<eBackendResizeEdge, std::optional<HeldContact>> resizeRequest;
             CSignalT<>                       pong;
             CSignalT<SP<IPopupBackend>>      newPopup;
         } m_events;

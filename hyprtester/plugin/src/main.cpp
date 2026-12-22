@@ -1533,6 +1533,28 @@ static int luaClick(lua_State* L) {
     return luaResult(L, ::click(std::format("{},{}", button, pressed)));
 }
 
+static int luaTouch(lua_State* L) {
+    static uint32_t time  = 0;
+    static auto     TOUCH = [] {
+        g_pSeatManager->updateCapabilities(WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD | WL_SEAT_CAPABILITY_TOUCH);
+        return makeShared<CTestTouch>();
+    }();
+
+    const std::string ACTION  = luaL_checkstring(L, 1);
+    const auto        MONITOR = Desktop::focusState()->monitor();
+    const Vector2D    POS     = (Vector2D{luaL_checknumber(L, 2), luaL_checknumber(L, 3)} - MONITOR->m_position) / MONITOR->m_size;
+    TOUCH->m_boundOutput      = MONITOR->m_name;
+    time += 10;
+
+    if (ACTION == "down")
+        g_pInputManager->onTouchDown({.timeMs = time, .touchID = 1, .pos = POS, .device = TOUCH});
+    else if (ACTION == "motion")
+        g_pInputManager->onTouchMove({.timeMs = time, .touchID = 1, .pos = POS}, TOUCH);
+    else if (ACTION == "up")
+        g_pInputManager->onTouchUp({.timeMs = time, .touchID = 1}, TOUCH);
+    return luaResult(L, {});
+}
+
 static int luaKeybind(lua_State* L) {
     const auto press    = (int)luaL_checkinteger(L, 1);
     const auto modifier = (int)luaL_checkinteger(L, 2);
@@ -1669,6 +1691,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     addLuaFn("expect_cursor_zoom", ::luaExpectCursorZoom);
     addLuaFn("scroll", ::luaScroll);
     addLuaFn("click", ::luaClick);
+    addLuaFn("touch", ::luaTouch);
     addLuaFn("keybind", ::luaKeybind);
     addLuaFn("keybind2", ::luaKeybind2);
     addLuaFn("keybind_modmask", ::luaKeybindMask);

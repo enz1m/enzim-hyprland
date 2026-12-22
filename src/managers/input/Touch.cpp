@@ -82,6 +82,9 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     if (m_foundLSToFocus.expired() && CHyprTitleBarDecoration::beginContact({e.device.get(), e.touchID}, m_foundWindowToFocus.lock(), TOUCH_COORDS, e.timeMs, true, PMONITOR))
         return;
 
+    if (m_foundLSToFocus.expired() && CHyprTitleBarDecoration::beginBorderContact({e.device.get(), e.touchID}, m_foundWindowToFocus.lock(), TOUCH_COORDS, PMONITOR))
+        return;
+
     if (*PSWIPETOUCH && (m_foundLSToFocus.expired() || m_foundLSToFocus->m_layer <= 1) && !g_pSessionLockManager->isSessionLocked()) {
         const auto   PWORKSPACE  = PMONITOR->m_activeWorkspace;
         const auto   STYLE       = PWORKSPACE->m_renderOffset->getStyle();
@@ -143,11 +146,13 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
     } else
         return; // oops, nothing found.
 
+    m_heldTouches[{e.device.get(), e.touchID}] = {.monitor = PMONITOR, .pos = TOUCH_COORDS};
     g_pSeatManager->sendTouchDown(m_touchData.touchFocusSurface.lock(), e.timeMs, e.touchID, local, USER_PRESS);
 }
 
 void CInputManager::onTouchUp(ITouch::SUpEvent e, const SP<ITouch>& device) {
     m_lastInputTouch = true;
+    m_heldTouches.erase({device.get(), e.touchID});
 
     Event::SCallbackInfo info;
     Event::bus()->m_events.input.touch.up.emit(e, info);
@@ -166,8 +171,10 @@ void CInputManager::onTouchUp(ITouch::SUpEvent e, const SP<ITouch>& device) {
 }
 
 void CInputManager::onTouchCancel(ITouch::SCancelEvent e, const SP<ITouch>& device) {
-    if (!CHyprTitleBarDecoration::endContact({device.get(), e.touchID}, std::nullopt, e.timeMs, true))
+    if (!CHyprTitleBarDecoration::endContact({device.get(), e.touchID}, std::nullopt, e.timeMs, true)) {
+        m_heldTouches.clear();
         g_pSeatManager->sendTouchCancel();
+    }
 }
 
 void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device) {
@@ -185,6 +192,11 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device
     Event::bus()->m_events.input.touch.motion.emit(e, info);
     if (info.cancelled || CHyprTitleBarDecoration::moveTouchContact({device.get(), e.touchID}, e.pos))
         return;
+
+    if (const auto IT = m_heldTouches.find({device.get(), e.touchID}); IT != m_heldTouches.end()) {
+        if (const auto MONITOR = IT->second.monitor.lock())
+            IT->second.pos = touchPosition(MONITOR, e.pos);
+    }
 
     if (g_pUnifiedWorkspaceSwipe->isGestureInProgress()) {
         // Do nothing if this is using a different finger.
