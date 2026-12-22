@@ -30,7 +30,6 @@ class CWLSurfaceResource;
 class CWLDataOfferResource : public IDataOffer {
   public:
     CWLDataOfferResource(SP<CWlDataOffer> resource_, SP<IDataSource> source_);
-    ~CWLDataOfferResource();
 
     bool                             good();
     void                             sendData();
@@ -42,13 +41,19 @@ class CWLDataOfferResource : public IDataOffer {
 
     WP<IDataSource>                  m_source;
     WP<CWLDataOfferResource>         m_self;
+    // Kept here because the wl_resource is already gone when its client dies.
+    const uint32_t                   m_version;
 
     bool                             m_dead     = false;
     bool                             m_accepted = false;
     bool                             m_recvd    = false;
+    bool                             m_dropped  = false;
 
   private:
     void                                             updateAction();
+    bool                                             negotiatesAction() const;
+    bool                                             canDrop() const;
+    void                                             settleDrop(bool finished);
 
     SP<CWlDataOffer>                                 m_resource;
     uint32_t                                         m_destinationActions = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
@@ -76,6 +81,7 @@ class CWLDataSourceResource : public IDataSource {
     virtual void                     error(uint32_t code, const std::string& msg);
     virtual void                     sendDndFinished();
     virtual uint32_t                 actions(); // wl_data_device_manager.dnd_action
+    virtual uint32_t                 preferredDndAction();
     virtual eDataSourceType          type();
     virtual void                     sendDndDropPerformed();
     virtual void                     sendDndAction(wl_data_device_manager_dnd_action a);
@@ -92,7 +98,8 @@ class CWLDataSourceResource : public IDataSource {
     uint32_t                         m_supportedActions = 0;
 
   private:
-    SP<CWlDataSource> m_resource;
+    SP<CWlDataSource>                 m_resource;
+    wl_data_device_manager_dnd_action m_action = WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
 
     friend class CWLDataDeviceProtocol;
 };
@@ -153,6 +160,9 @@ class CWLDataDeviceProtocol : public IWaylandProtocol {
     // called on an escape key pressed, for moments where it gets stuck
     void abortDndIfPresent();
 
+    // re-evaluates the drag action after a modifier change
+    void updateDragAction();
+
   private:
     void destroyResource(CWLDataDeviceManagerResource* resource);
     void destroyResource(CWLDataDeviceResource* resource);
@@ -207,9 +217,8 @@ class CWLDataDeviceProtocol : public IWaylandProtocol {
     void                     updateXDrag(uint32_t time, const Vector2D& local);
     bool                     dropXDrag();
     void                     dropDrag();
-    void                     completeDrag();
     void                     cleanupDndState(bool resetDevice, bool resetSource, bool simulateInput);
-    bool                     wasDragSuccessful();
+    SP<CWLDataOfferResource> activeDragOffer();
 
     //
     SP<IDataDevice> dataDeviceForClient(wl_client*);

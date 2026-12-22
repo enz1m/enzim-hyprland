@@ -17,7 +17,8 @@
 #include "../../event/EventBus.hpp"
 using namespace Hyprutils::OS;
 
-CWLDataOfferResource::CWLDataOfferResource(SP<CWlDataOffer> resource_, SP<IDataSource> source_) : m_source(source_), m_resource(resource_) {
+CWLDataOfferResource::CWLDataOfferResource(SP<CWlDataOffer> resource_, SP<IDataSource> source_) :
+    m_source(source_), m_version(resource_->resource() ? resource_->version() : 0), m_resource(resource_) {
     if UNLIKELY (!good())
         return;
 
@@ -43,6 +44,10 @@ CWLDataOfferResource::CWLDataOfferResource(SP<CWlDataOffer> resource_, SP<IDataS
     });
 
     m_resource->setSetActions([this](CWlDataOffer* r, uint32_t actions, uint32_t preferred) {
+        if (m_source && !m_source->hasDnd()) {
+            r->error(WL_DATA_OFFER_ERROR_INVALID_OFFER, "Drag actions set on a selection offer");
+            return;
+        }
         constexpr uint32_t COPY = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
         constexpr uint32_t MOVE = WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
         constexpr uint32_t ASK  = WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK;
@@ -97,48 +102,63 @@ CWLDataOfferResource::CWLDataOfferResource(SP<CWlDataOffer> resource_, SP<IDataS
     });
 
     m_resource->setFinish([this](CWlDataOffer* r) {
-        if (m_dead)
+        const auto source = m_source.lock();
+        if (m_dead || !source || !source->hasDnd())
             return;
-        m_dead = true;
-        if (const auto source = m_source.lock(); source && source->type() == DATA_SOURCE_TYPE_X11) {
+        if (source->type() == DATA_SOURCE_TYPE_X11) {
+            m_dead = true;
             if (source->dndDone() && m_recvd && m_accepted)
                 source->sendDndFinished();
             else
                 source->cancelled();
-            return;
-        }
-        if (!m_source || !m_recvd || !m_accepted)
+        } else if (!m_dropped)
             PROTO::data->abortDrag();
         else
-            PROTO::data->completeDrag();
+            settleDrop(canDrop() && m_recvd && m_accepted && m_selectedAction != WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK);
     });
 }
 
-CWLDataOfferResource::~CWLDataOfferResource() {
+void CWLDataOfferResource::settleDrop(bool finished) {
+    m_dead            = true;
     const auto source = m_source.lock();
-    if (!source || !source->hasDnd() || m_dead)
+    if (!source)
         return;
-
-    if (source->type() != DATA_SOURCE_TYPE_X11)
+    if (finished)
         source->sendDndFinished();
+    else
+        source->cancelled();
+}
+
+bool CWLDataOfferResource::negotiatesAction() const {
+    const auto source = m_source.lock();
+    return source && source->hasDnd() && m_version >= 3 && source->actions();
+}
+
+bool CWLDataOfferResource::canDrop() const {
+    if (m_dead)
+        return false;
+    if (!negotiatesAction())
+        return m_accepted || m_recvd;
+    return m_accepted && m_selectedAction.value_or(WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE) != WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
 }
 
 void CWLDataOfferResource::updateAction() {
     const auto source = m_source.lock();
-    if (!source || !source->hasDnd() || m_dead || (source->type() == DATA_SOURCE_TYPE_X11 && source->dndDone()))
+    if (!source || !source->hasDnd() || m_dead)
+        return;
+    if (source->type() == DATA_SOURCE_TYPE_X11 ? source->dndDone() : !negotiatesAction())
+        return;
+    // Only the destination may change the action of a drop, and only to resolve "ask".
+    if (m_dropped && m_selectedAction != WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK)
         return;
 
-    constexpr uint32_t COPY      = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
-    constexpr uint32_t MOVE      = WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
-    const auto         allowed   = source->actions() & m_destinationActions & (COPY | MOVE);
-    const auto         requested = source->preferredDndAction();
-    const auto         preferred = (requested & allowed) ? requested : m_preferredAction;
-    const auto         selected  = sc<wl_data_device_manager_dnd_action>((preferred & allowed) ? preferred : (allowed & COPY) ? COPY : (allowed & MOVE));
+    const auto requested = m_dropped ? uint32_t{WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE} : source->preferredDndAction();
+    const auto selected  = selectDndAction(source->actions() & m_destinationActions, requested, m_preferredAction);
     if (m_selectedAction == selected)
         return;
 
     m_selectedAction = selected;
-    if (m_resource->version() >= 3)
+    if (m_version >= 3)
         m_resource->sendAction(selected);
     source->sendDndAction(selected);
 }
@@ -151,24 +171,17 @@ void CWLDataOfferResource::sendData() {
     if (!m_source)
         return;
 
-    const auto SOURCEACTIONS = m_source->actions();
+    const bool X11 = m_source->type() == DATA_SOURCE_TYPE_X11;
 
-    if (m_source->type() == DATA_SOURCE_TYPE_X11 && m_source->hasDnd()) {
-        if (m_resource->version() >= 3) {
+    if (m_source->hasDnd()) {
+        if (m_version < 3)
+            updateAction();
+        else if (X11 || m_source->actions()) {
             m_destinationActions = 0;
             m_preferredAction    = 0;
-            m_resource->sendSourceActions(SOURCEACTIONS);
-        } else
-            updateAction();
-    } else if (m_resource->version() >= 3 && SOURCEACTIONS > 0) {
-        m_resource->sendSourceActions(SOURCEACTIONS);
-        if (SOURCEACTIONS & WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE)
-            m_resource->sendAction(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
-        else if (SOURCEACTIONS & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY)
-            m_resource->sendAction(WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
-        else {
-            LOG(Log::ERR, "Client bug? dnd source has no action move or copy. Sending move, f this.");
-            m_resource->sendAction(WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE);
+            if (!X11)
+                m_selectedAction = WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
+            m_resource->sendSourceActions(m_source->actions());
         }
     }
 
@@ -289,9 +302,19 @@ void CWLDataSourceResource::sendDndFinished() {
 }
 
 void CWLDataSourceResource::sendDndAction(wl_data_device_manager_dnd_action a) {
-    if (m_resource->version() < 3)
+    if (m_resource->version() < 3 || a == m_action)
         return;
+    m_action = a;
     m_resource->sendAction(a);
+}
+
+uint32_t CWLDataSourceResource::preferredDndAction() {
+    const auto MODS = g_pInputManager->getModsFromAllKBs();
+    if (MODS & Input::HL_MODIFIER_CTRL)
+        return WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
+    if (MODS & Input::HL_MODIFIER_SHIFT)
+        return WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    return WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
 }
 
 uint32_t CWLDataSourceResource::actions() {
@@ -507,12 +530,14 @@ void CWLDataDeviceProtocol::destroyResource(CWLDataOfferResource* resource) {
     if (m_xDnd.offer.get() == resource && !resource->m_dead) {
         resource->m_dead = true;
         if (const auto source = resource->m_source.lock()) {
-            if (resource->m_resource->version() < 3 && resource->m_recvd && source->dndDone())
+            if (resource->m_version < 3 && resource->m_recvd && source->dndDone())
                 source->sendDndFinished();
             else
                 source->cancelled();
         }
-    }
+    } else if (resource->m_dropped && !resource->m_dead)
+        // Offers before version 3 have no finish request, so destroying one ends its drop successfully.
+        resource->settleDrop(resource->m_version < 3);
     std::erase_if(m_offers, [&](const auto& other) { return other.get() == resource; });
 }
 
@@ -635,7 +660,7 @@ void CWLDataDeviceProtocol::onKeyboardFocus() {
 
 void CWLDataDeviceProtocol::onDndPointerFocus() {
     for (auto const& o : m_offers) {
-        if (m_xDnd.offer == o || (o->m_source && !o->m_source->hasDnd()))
+        if (m_xDnd.offer == o || o->m_dropped || (o->m_source && !o->m_source->hasDnd()))
             continue;
         o->m_dead = true;
     }
@@ -746,6 +771,8 @@ void CWLDataDeviceProtocol::updateDrag() {
     if (m_dnd.focusedDevice)
         m_dnd.focusedDevice->sendLeave();
     m_dnd.focusedDevice.reset();
+    // The previous destination's action must not outlive it: a source deletes its data after a move.
+    m_dnd.currentSource->sendDndAction(WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE);
 
     const auto surface = g_pSeatManager->m_state.dndPointerFocus.lock();
     if (!surface)
@@ -864,60 +891,50 @@ void CWLDataDeviceProtocol::dropDrag() {
         return;
     }
 
-    if (!wasDragSuccessful()) {
+    const auto offer   = activeDragOffer();
+    bool       canDrop = offer && offer->canDrop();
+#ifndef NO_XWAYLAND
+    const auto x11 = m_dnd.focusedDevice->getX11();
+    if (x11)
+        canDrop = x11->canDrop();
+#endif
+    if (!canDrop) {
         abortDrag();
         return;
     }
 
     m_dnd.focusedDevice->sendDrop();
 
-#ifndef NO_XWAYLAND
-    if (m_dnd.focusedDevice->getX11()) {
-        if (m_dnd.overriddenCursor)
-            Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_DND);
-        m_dnd.overriddenCursor = false;
-        cleanupDndState(true, true, true);
-        return;
+    if (offer) {
+        // The offer now owns the outcome, so later input cannot retarget the drop while the destination reads.
+        offer->m_dropped = true;
+        m_dnd.currentSource->sendDndDropPerformed();
+        m_dnd.focusedDevice->sendLeave();
     }
-#endif
 
-    m_dnd.focusedDevice->sendLeave();
     if (m_dnd.overriddenCursor)
         Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_DND);
     m_dnd.overriddenCursor = false;
-    cleanupDndState(false, false, false);
+    cleanupDndState(true, true, true);
 }
 
-bool CWLDataDeviceProtocol::wasDragSuccessful() {
-    if (!m_dnd.currentSource)
-        return false;
-
-#ifndef NO_XWAYLAND
-    if (const auto x11 = m_dnd.focusedDevice->getX11())
-        return x11->canDrop();
-#endif
-
-    for (auto const& o : m_offers) {
-        if (o->m_dead || o->m_source != m_dnd.currentSource)
-            continue;
-
-        if (o->m_recvd || o->m_accepted)
-            return true;
-    }
-
-    return false;
+SP<CWLDataOfferResource> CWLDataDeviceProtocol::activeDragOffer() {
+    const auto it = std::ranges::find_if(m_offers, [this](const auto& o) { return !o->m_dead && !o->m_dropped && o->m_source == m_dnd.currentSource; });
+    return it == m_offers.end() ? nullptr : *it;
 }
 
-void CWLDataDeviceProtocol::completeDrag() {
-    if (!m_dnd.focusedDevice && !m_dnd.currentSource)
+void CWLDataDeviceProtocol::updateDragAction() {
+    if (!dndActive())
         return;
 
-    if (m_dnd.currentSource) {
-        m_dnd.currentSource->sendDndDropPerformed();
-        m_dnd.currentSource->sendDndFinished();
+#ifndef NO_XWAYLAND
+    if (const auto x11 = m_dnd.focusedDevice ? m_dnd.focusedDevice->getX11() : nullptr) {
+        x11->updateAction();
+        return;
     }
-
-    cleanupDndState(true, true, true);
+#endif
+    if (const auto offer = activeDragOffer())
+        offer->updateAction();
 }
 
 void CWLDataDeviceProtocol::abortDrag() {

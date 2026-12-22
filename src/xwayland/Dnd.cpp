@@ -280,19 +280,27 @@ void CX11DataDevice::sendMotion(uint32_t timeMs, const Vector2D& local) {
     if (!m_lastSurface || !m_lastOffer || !m_lastOffer->getSource())
         return;
 
-    const auto                XCOORDS = g_pXWaylandManager->waylandToXWaylandCoords(m_lastSurfaceCoords + local);
+    const auto SOURCE = m_lastOffer->getSource();
+    // Destinations before version 5 finish without reporting an action, so only an explicit one may be a move.
+    const auto                REQUESTED = m_version >= 5 ? SOURCE->preferredDndAction() & SOURCE->actions() : 0;
+    const auto                XCOORDS   = g_pXWaylandManager->waylandToXWaylandCoords(m_lastSurfaceCoords + local);
     const uint32_t            coords  = (sc<uint32_t>(XCOORDS.x) << 16) | sc<uint32_t>(XCOORDS.y);
 
     xcb_client_message_data_t data = {{0}};
     data.data32[0]                 = g_pXWayland->m_wm->m_dndSelection.window;
     data.data32[2]                 = coords;
     data.data32[3]                 = timeMs;
-    data.data32[4]                 = dndActionToAtom(m_lastOffer->getSource()->actions());
+    data.data32[4]                 = dndActionToAtom(REQUESTED ? REQUESTED : SOURCE->actions());
 
     sendDndEvent(HYPRATOMS["XdndPosition"], data);
 
-    m_lastTime = timeMs;
+    m_lastTime  = timeMs;
+    m_lastLocal = local;
 #endif
+}
+
+void CX11DataDevice::updateAction() {
+    sendMotion(Time::millis(Time::steadyNow()), m_lastLocal);
 }
 
 void CX11DataDevice::sendDrop() {

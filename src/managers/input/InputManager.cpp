@@ -760,7 +760,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
             m_lastFocusOnLS = true;
     }
 
-    if (!overridePos.has_value()) {
+    if (!overridePos.has_value() || PROTO::data->dndActive()) {
         g_pSeatManager->setPointerFocus(foundSurface, surfaceLocal);
         g_pSeatManager->sendPointerMotion(time, surfaceLocal);
     }
@@ -1916,6 +1916,7 @@ void CInputManager::onKeyboardMod(SP<IKeyboard> pKeyboard) {
         const auto ALLMODS = shareModsFromAllKBs(DEPRESSED_MODS_HL);
         MODS.depressed |= hyprlandModsToXkb(pKeyboard, ALLMODS);
         m_lastMods = ALLMODS;
+        PROTO::data->updateDragAction();
     }
 
     if (USEIME) {

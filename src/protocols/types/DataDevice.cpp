@@ -1,5 +1,15 @@
 #include "DataDevice.hpp"
 
+wl_data_device_manager_dnd_action selectDndAction(uint32_t allowed, uint32_t requested, uint32_t preferred) {
+    constexpr uint32_t COPY = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
+    constexpr uint32_t MOVE = WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE;
+    for (const uint32_t action : {requested, preferred, COPY, MOVE}) {
+        if (action & allowed)
+            return sc<wl_data_device_manager_dnd_action>(action);
+    }
+    return WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
+}
+
 bool IDataSource::hasDnd() {
     return false;
 }

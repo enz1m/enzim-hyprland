@@ -20,6 +20,9 @@ enum eDataSourceType : uint8_t {
     DATA_SOURCE_TYPE_X11,
 };
 
+// Picks one of the allowed wl_data_device_manager.dnd_action bits. "ask" needs an explicit request or preference.
+wl_data_device_manager_dnd_action selectDndAction(uint32_t allowed, uint32_t requested, uint32_t preferred);
+
 class IDataSource {
   public:
     IDataSource()          = default;

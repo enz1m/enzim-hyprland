@@ -43,6 +43,7 @@ class CX11DataDevice : public IDataDevice {
     virtual void                      sendSelection(SP<IDataOffer> offer);
     virtual eDataSourceType           type();
     void                              forceCleanupDnd();
+    void                              updateAction();
 
 #ifndef NO_XWAYLAND
     SP<IDataSource> dragSource() const;
@@ -68,5 +69,6 @@ class CX11DataDevice : public IDataDevice {
     WP<CXWaylandSurface> m_lastSurface;
     SP<IDataOffer>       m_lastOffer;
     Vector2D             m_lastSurfaceCoords;
+    Vector2D             m_lastLocal;
     uint32_t             m_lastTime = 0;
 };
