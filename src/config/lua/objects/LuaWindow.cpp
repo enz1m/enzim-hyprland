@@ -7,6 +7,7 @@
 #include "../../../desktop/view/window/Window.hpp"
 #include "../../../desktop/view/window/WindowFullscreenPolicy.hpp"
 #include "../../../desktop/view/window/WindowGroupMembership.hpp"
+#include "../../../desktop/view/window/WindowPresentation.hpp"
 #include "../../../desktop/view/window/WindowSwallowController.hpp"
 #include "../../../desktop/view/Group.hpp"
 #include "../../../workspace/HLWorkspace.hpp"
@@ -20,6 +21,7 @@
 #include "../../../layout/supplementary/WorkspaceAlgoMatcher.hpp"
 #include "../../../managers/input/InputManager.hpp"
 #include "../../../managers/fullscreen/FullscreenController.hpp"
+#include "../../../render/decorations/CHyprTitleBarDecoration.hpp"
 
 #include <format>
 #include <lua.h>
@@ -93,6 +95,9 @@ static int windowIndex(lua_State* L) {
         lua_setfield(L, -2, "x");
         lua_pushinteger(L, sc<int>(w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL).y));
         lua_setfield(L, -2, "y");
+    } else if (key == "title_bar") {
+        const auto BAR = w->presentation().titleBar();
+        lua_pushinteger(L, BAR ? sc<int>(BAR->height()) : 0);
     } else if (key == "workspace") {
         if (w->m_workspace)
             Objects::CLuaWorkspace::push(L, w->m_workspace);
