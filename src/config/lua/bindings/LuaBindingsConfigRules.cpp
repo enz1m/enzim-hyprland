@@ -1260,7 +1260,8 @@ static int hlWindowRule(lua_State* L) {
             continue;
         }
 
-        const auto* desc = Internal::findDescByName(Internal::WINDOW_RULE_EFFECT_DESCS, key);
+        const auto  KNOWN = rule->effects().size();
+        const auto* desc  = Internal::findDescByName(Internal::WINDOW_RULE_EFFECT_DESCS, key);
         if (!desc) {
             const auto dynamicEffect = Desktop::Rule::windowEffects()->get(key);
             if (!dynamicEffect.has_value()) {
@@ -1276,6 +1277,8 @@ static int hlWindowRule(lua_State* L) {
                 auto res = rule->addEffect(*dynamicEffect, *val);
                 if (!res)
                     self->addError(std::format("{}: hl.window_rule: field '{}': {}", sourceInfo, key, res.error()));
+                else
+                    rule->dropEarlierEffect(*dynamicEffect, KNOWN);
             }
 
             lua_pop(L, 1);
@@ -1285,6 +1288,8 @@ static int hlWindowRule(lua_State* L) {
         auto res = Internal::addWindowRuleEffectFromLua(L, *desc, rule);
         if (!res)
             self->addError(std::format("{}: hl.window_rule: field '{}': {}", sourceInfo, key, res.error()));
+        else
+            rule->dropEarlierEffect(desc->effect, KNOWN);
 
         lua_pop(L, 1);
     }

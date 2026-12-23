@@ -2,6 +2,7 @@
 
 #include "Rule.hpp"
 
+#include <algorithm>
 #include <expected>
 #include <string>
 #include <unordered_set>
@@ -29,6 +30,12 @@ namespace Desktop::Rule {
             m_effectSet.emplace(e);
 
             return {};
+        }
+
+        // An updated rule replaces the effect it held among its first `count` ones.
+        void dropEarlierEffect(storageType e, size_t count) {
+            const auto END = m_effects.begin() + count;
+            m_effects.erase(std::remove_if(m_effects.begin(), END, [&](const auto& effect) { return effect.key == e; }), END);
         }
 
         const std::vector<TEffect>& effects() {
