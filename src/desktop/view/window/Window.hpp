@@ -188,6 +188,15 @@ namespace Desktop::View {
         // For the noclosefor windowrule
         Time::steady_tp m_closeableSince = Time::steadyNow();
 
+        struct SOpenedSize {
+            std::string             appID;
+            Vector2D                asked;
+            std::optional<Vector2D> capped; // set when the screen was too small for the wanted size
+        };
+
+        // How this window opened, when its size is remembered.
+        std::optional<SOpenedSize> m_openedSize;
+
         // For the list lookup
         bool operator==(const CWindow& rhs) const;
 
@@ -233,6 +242,8 @@ namespace Desktop::View {
         void                       warpCursor(bool force = false);
         bool                       shouldntFocus() const;
         bool                       suggestsFloat(bool pending = false) const;
+        void                       rememberSize();
+        Vector2D                   normalSize() const; // without maximize and fullscreen
         void                       acknowledgeClientGeometry(const CBox& logicalBox);
         void                       sendWindowSize(bool force = false);
         NContentType::eContentType getContentType();

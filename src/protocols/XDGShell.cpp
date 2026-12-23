@@ -284,8 +284,10 @@ CXDGToplevelResource::CXDGToplevelResource(SP<CXdgToplevel> resource_, SP<CXDGSu
 
     m_resource->setSetMaximized([this](CXdgToplevel* r) {
         // We send maximized, apps can pong it back.
-        if (shouldIgnoreInitialMaximizeds())
+        if (shouldIgnoreInitialMaximizeds()) {
+            m_opensMaximized = true;
             return;
+        }
 
         m_state.requestsMaximize = true;
         m_events.stateChanged.emit();
@@ -294,8 +296,10 @@ CXDGToplevelResource::CXDGToplevelResource(SP<CXdgToplevel> resource_, SP<CXDGSu
 
     m_resource->setUnsetMaximized([this](CXdgToplevel* r) {
         // We send maximized, apps can pong it back.
-        if (shouldIgnoreInitialMaximizeds())
+        if (shouldIgnoreInitialMaximizeds()) {
+            m_opensMaximized = false;
             return;
+        }
 
         m_state.requestsMaximize = false;
         m_events.stateChanged.emit();

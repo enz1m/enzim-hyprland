@@ -70,6 +70,7 @@ namespace Desktop::View {
         bool preventsFocus : 1          = false;
         bool suggestsNoBorder : 1       = false;
         bool fullscreen : 1             = false;
+        bool opensMaximized : 1         = false;
     };
 
     struct SBackendStateRequest {

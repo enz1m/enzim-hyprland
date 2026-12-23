@@ -115,6 +115,9 @@ class CXDGToplevelResource {
 
     PHLWINDOWREF                    m_window;
 
+    // The client asked for maximize before its window mapped.
+    bool                            m_opensMaximized = false;
+
     bool                            good();
     Vector2D                        layoutMinSize();
     Vector2D                        layoutMaxSize();

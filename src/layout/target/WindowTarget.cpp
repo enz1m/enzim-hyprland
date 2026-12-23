@@ -1,5 +1,6 @@
 #include "WindowTarget.hpp"
 #include "../../desktop/view/window/Window.hpp"
+#include "../../desktop/view/window/WindowFullscreenPolicy.hpp"
 #include "../../desktop/view/window/WindowPresentation.hpp"
 
 #include "../LayoutManager.hpp"
@@ -316,6 +317,62 @@ Vector2D CWindowTarget::clampSizeForDesired(const Vector2D& size) {
     return newSize;
 }
 
+bool CWindowTarget::remembersSize() {
+    const auto TRAITS = m_window->backend().traits();
+    return (m_window->m_state & Desktop::View::WINDOW_STATE_FIRST_MAP) && m_window->m_ruleApplicator->persistentSize().valueOrDefault() && m_floating &&
+        !m_window->suggestsFloat() && !TRAITS.modal && !TRAITS.transient && !TRAITS.overrideRedirect && !m_window->backend().parent() && !m_window->metadata().appID().empty();
+}
+
+Vector2D CWindowTarget::rememberedSize(const Vector2D& asked) {
+    constexpr Vector2D LARGEST_DEFAULT = {1280, 800};
+    constexpr double   DEFAULT_SHARE   = 0.8;
+    constexpr double   UNUSABLE        = 320;
+
+    static auto        PBARHEIGHT = CConfigValue<Config::INTEGER>("decoration:titlebar:height");
+
+    const auto         SPACE = m_window->m_workspace ? m_window->m_workspace->space() : nullptr;
+    if (!SPACE)
+        return asked;
+
+    const auto APP       = m_window->metadata().appID();
+    const auto ASKED     = asked.round();
+    auto       available = SPACE->workArea(true).size();
+    if (m_window->presentation().titleBarShown())
+        available.y -= *PBARHEIGHT;
+
+    bool alone = true;
+    for (const auto& w : Desktop::windowState()->windows()) {
+        if (!w->mapped() || w == m_window.lock() || !w->m_openedSize || w->m_openedSize->appID != APP)
+            continue;
+        w->rememberSize();
+        alone = false;
+    }
+
+    // An app that opens maximized, or at the size it had while maximized, does not tell its normal size.
+    const bool MAXIMIZED = m_window->backend().traits().opensMaximized || m_window->fullscreenPolicy().pendingClientRequest().mode == Fullscreen::FSMODE_MAXIMIZED;
+    auto       kept      = Desktop::floatState()->find(APP, ASKED);
+    if (!kept && (MAXIMIZED || (asked.x >= available.x && asked.y >= available.y)))
+        kept = Desktop::floatState()->largest(APP);
+
+    // An extra window with a size of its own, such as picture-in-picture, is not a normal window of its app.
+    const bool EXTRA = !kept && !alone && !MAXIMIZED;
+
+    auto size = kept.value_or(asked);
+    if (!kept && !EXTRA && (MAXIMIZED || (!m_window->backend().isX11() && asked.x <= UNUSABLE && asked.y <= UNUSABLE))) {
+        size   = (available * DEFAULT_SHARE).floor();
+        size.x = std::min(size.x, LARGEST_DEFAULT.x);
+        size.y = std::min(size.y, LARGEST_DEFAULT.y);
+    }
+
+    const bool CAPPED = size.x > available.x || size.y > available.y;
+    size              = clampSizeForDesired({std::min(size.x, available.x), std::min(size.y, available.y)});
+
+    m_window->m_openedSize.reset();
+    if (!EXTRA)
+        m_window->m_openedSize = Desktop::View::CWindow::SOpenedSize{.appID = APP, .asked = ASKED, .capped = CAPPED ? std::optional{size} : std::nullopt};
+    return size;
+}
+
 std::expected<SGeometryRequested, eGeometryFailure> CWindowTarget::desiredGeometry() {
 
     SGeometryRequested requested;
@@ -328,11 +385,6 @@ std::expected<SGeometryRequested, eGeometryFailure> CWindowTarget::desiredGeomet
 
     if (m_window->backend().isX11())
         requested.pos = DESIRED_GEOM.pos() + (DESIRED_GEOM.size() - requested.size) / 2.F;
-
-    const auto STOREDSIZE = m_window->m_ruleApplicator->persistentSize().valueOrDefault() ? Desktop::floatState()->get(m_window.lock()) : std::nullopt;
-
-    if (STOREDSIZE)
-        requested.size = clampSizeForDesired(*STOREDSIZE);
 
     if (!PMONITOR) {
         LOG(Log::ERR, "{:m} has an invalid monitor in desiredGeometry!", m_window.lock());
@@ -391,6 +443,14 @@ std::expected<SGeometryRequested, eGeometryFailure> CWindowTarget::desiredGeomet
 
     if (DESIRED_GEOM.w <= 2 || DESIRED_GEOM.h <= 2)
         return std::unexpected(GEOMETRY_NO_DESIRED);
+
+    if (remembersSize()) {
+        const auto SIZE = rememberedSize(requested.size);
+        // X11 windows without a position of their own ask for the origin.
+        if (SIZE != requested.size || DESIRED_GEOM.pos() == Vector2D{})
+            requested.pos.reset();
+        requested.size = SIZE;
+    }
 
     return requested;
 }

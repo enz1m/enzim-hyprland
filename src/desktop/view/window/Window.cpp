@@ -1767,6 +1767,22 @@ void CWindow::mapWindow() {
     Event::bus()->m_events.window.openLate.emit(m_self.lock());
 }
 
+void CWindow::rememberSize() {
+    if (!m_openedSize || !m_target->floating())
+        return;
+
+    const auto SIZE = normalSize();
+    // A size cut down by a small screen must not replace the one for a bigger screen.
+    if (const auto& CAPPED = m_openedSize->capped; CAPPED && std::abs(SIZE.x - CAPPED->x) < 2 && std::abs(SIZE.y - CAPPED->y) < 2)
+        return;
+
+    Desktop::floatState()->remember({.appID = m_openedSize->appID, .asked = m_openedSize->asked, .size = SIZE});
+}
+
+Vector2D CWindow::normalSize() const {
+    return Fullscreen::controller()->isFullscreen(m_self.lock()) ? m_target->lastFloatingSize() : m_realSize->goal();
+}
+
 void CWindow::unmapWindow() {
     LOG(Log::DEBUG, "{:c} unmapped", m_self.lock());
 
@@ -1788,10 +1804,8 @@ void CWindow::unmapWindow() {
     Event::bus()->m_events.window.close.emit(m_self.lock());
     m_fullscreenFocusTimer.reset();
 
-    if (m_target->floating() && !m_backend->isX11() && m_ruleApplicator->persistentSize().valueOrDefault()) {
-        LOG(Log::DEBUG, "storing floating size {}x{} for window {}::{} on close", m_realSize->value().x, m_realSize->value().y, m_metadata->appID(), m_metadata->title());
-        Desktop::floatState()->remember(m_self.lock(), m_realSize->value());
-    }
+    rememberSize();
+    Desktop::floatState()->save();
 
     const auto SWALLOW_UNMAP_RESULT    = m_swallowing->onUnmap(IS_CURRENT_WINDOW_FS ? std::optional(CURRENT_WINDOW_FS_MODES.internal) : std::nullopt, CURRENT_FS_LAYOUT_HANDLED);
     const auto RESTORED_SWALLOW_WINDOW = SWALLOW_UNMAP_RESULT.restoredWindow;

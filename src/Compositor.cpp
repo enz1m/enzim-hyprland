@@ -5,6 +5,7 @@
 #include "config/supplementary/executor/Executor.hpp"
 #include "debug/log/Logger.hpp"
 #include "desktop/DesktopTypes.hpp"
+#include "desktop/state/FloatState.hpp"
 #include "desktop/state/FocusState.hpp"
 #include "desktop/history/WindowHistoryTracker.hpp"
 #include "desktop/history/WorkspaceHistoryTracker.hpp"
@@ -597,6 +598,12 @@ void CCompositor::cleanup() {
 #endif
 
     cleanEnvironment();
+
+    for (const auto& w : Desktop::windowState()->windows()) {
+        if (w->mapped())
+            w->rememberSize();
+    }
+    Desktop::floatState()->save();
 
     // unload all remaining plugins while the compositor is
     // still in a normal working state.

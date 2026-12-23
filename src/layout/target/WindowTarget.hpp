@@ -43,6 +43,8 @@ namespace Layout {
 
         std::optional<double> calculateSingleExpr(const std::string& s);
         Vector2D              clampSizeForDesired(const Vector2D& size);
+        bool                  remembersSize();
+        Vector2D              rememberedSize(const Vector2D& asked);
 
         void                  updatePos(uint8_t flags = TARGET_UPDATE_NONE);
 

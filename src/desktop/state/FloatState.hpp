@@ -1,58 +1,38 @@
 #pragma once
 
-#include <unordered_map>
-#include <string>
-#include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <optional>
+#include <string>
 
 #include "../../helpers/math/Math.hpp"
-#include "../DesktopTypes.hpp"
-#include "../view/window/Window.hpp"
+#include "../../helpers/memory/Memory.hpp"
 
 namespace Desktop {
-    struct SFloatCacheKey {
-        size_t hash;
-
-        SFloatCacheKey(PHLWINDOW window, bool initial) {
-            // Base hash from class/title
-            size_t baseHash = initial ? (std::hash<std::string>{}(window->metadata().initialAppID()) ^ (std::hash<std::string>{}(window->metadata().initialTitle()) << 1)) :
-                                        (std::hash<std::string>{}(window->metadata().appID()) ^ (std::hash<std::string>{}(window->metadata().title()) << 1));
-
-            // Use empty string as default tag value
-            std::string tagValue = "";
-            if (auto xdgTag = window->backend().metadata().tag)
-                tagValue = xdgTag.value();
-
-            // Combine hashes
-            hash = baseHash ^ (std::hash<std::string>{}(tagValue) << 2);
-        }
-
-        bool operator==(const SFloatCacheKey& other) const {
-            return hash == other.hash;
-        }
+    struct SRememberedSize {
+        std::string appID;
+        // The size the app asked for when its window opened. It tells windows of one app apart.
+        Vector2D asked;
+        Vector2D size;
     };
-}
 
-namespace std {
-    template <>
-    struct hash<Desktop::SFloatCacheKey> {
-        size_t operator()(const Desktop::SFloatCacheKey& id) const {
-            return id.hash;
-        }
-    };
-}
-
-namespace Desktop {
+    // The last size of floating windows, kept across compositor restarts.
     class CFloatStateCache {
       public:
-        CFloatStateCache()  = default;
-        ~CFloatStateCache() = default;
+        // An empty path keeps the sizes in memory only.
+        explicit CFloatStateCache(std::string path);
 
-        void                    remember(PHLWINDOW window, const Vector2D& size);
-        std::optional<Vector2D> get(PHLWINDOW window);
+        void                    remember(SRememberedSize&& window);
+        void                    save();
+        std::optional<Vector2D> find(const std::string& appID, const Vector2D& asked) const;
+        std::optional<Vector2D> largest(const std::string& appID) const;
 
       private:
-        std::unordered_map<SFloatCacheKey, Vector2D> m_storedSizes;
+        void                        load();
+
+        std::string                 m_path;
+        std::string                 m_saved;
+        std::deque<SRememberedSize> m_sizes; // most recent first
     };
 
     UP<CFloatStateCache>& floatState();
