@@ -229,6 +229,18 @@ TEST(Keybinds, ModifierReleaseBindIncludesTriggerModifier) {
               BIND_MATCH_FULL);
 }
 
+TEST(Keybinds, TransparentModifierReleaseBindCompletesWhileAnotherKeyIsHeld) {
+    auto result = makeBind({"ALT_L"}, sc<eBindFlags>(BIND_FLAG_RELEASE | BIND_FLAG_IGNORE_MODS | BIND_FLAG_TRANSPARENT));
+    ASSERT_TRUE(result.has_value());
+
+    const auto       ALT  = resolvedKey("ALT_L", 64, HL_MODIFIER_ALT);
+    const auto       TAB  = resolvedKey("TAB", 23);
+    const std::array held = {ALT, TAB};
+
+    EXPECT_EQ(result->matches({.heldKeys = held, .trigger = ALT, .pressed = true}), BIND_MATCH_PARTIAL);
+    EXPECT_EQ(result->matches({.heldKeys = held, .trigger = ALT, .pressed = false}), BIND_MATCH_FULL);
+}
+
 TEST(Keybinds, CatchAllContextHonorsSubmapAndModifiers) {
     auto result = CBind::make({"SUPER", "catchall"}, BIND_FLAG_CATCH_ALL, [] { return SBindResult{}; }, {.metadata = {.submap = "resize"}});
     ASSERT_TRUE(result.has_value());

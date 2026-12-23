@@ -183,6 +183,10 @@ eBindMatch CBind::matches(const SBindEventContext& ctx) const {
     const bool TRIGGER_MATCHES = ctx.trigger && !m_keys.empty() && m_keys.back().matches(*ctx.trigger);
     const bool TRIGGER_ONLY    = boundKeys.size() == 1 || (m_flags & BIND_FLAG_RELEASE);
 
+    // Other held keys don't hide the release of a modifier from a transparent bind.
+    if (!ctx.pressed && (m_flags & BIND_FLAG_RELEASE) && (m_flags & BIND_FLAG_TRANSPARENT) && boundKeys.empty() && TRIGGER_MATCHES)
+        return BIND_MATCH_FULL;
+
     if (KEY_MATCH == BIND_MATCH_NONE && ctx.trigger && std::ranges::any_of(boundSidedMods, [&ctx](const auto* key) { return key->matches(*ctx.trigger); }))
         return BIND_MATCH_PARTIAL;
 
