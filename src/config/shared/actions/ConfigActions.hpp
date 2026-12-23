@@ -71,7 +71,7 @@ namespace Config::Actions {
     ActionResult changeGroupActive(bool forward = true, std::optional<PHLWINDOW> window = std::nullopt /* Active */);
     ActionResult setGroupActive(int index, std::optional<PHLWINDOW> window = std::nullopt /* Active */);
 
-    ActionResult changeWorkspace(PHLWORKSPACE ws);
+    ActionResult changeWorkspace(PHLWORKSPACE ws, PHLWINDOW focus = nullptr);
     ActionResult changeWorkspace(const std::string& ws);
     ActionResult renameWorkspace(PHLWORKSPACE ws, const std::string& s);
     ActionResult changeWorkspaceID(PHLWORKSPACE ws, int64_t id);

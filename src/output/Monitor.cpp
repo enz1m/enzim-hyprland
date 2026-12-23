@@ -1404,7 +1404,17 @@ static bool shouldWraparound(const Workspace::WorkspaceIDContainer id1, const Wo
     return std::min(id1, id2) == lowestID && std::max(id1, id2) == highestID;
 }
 
-void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bool noMouseMove, bool noFocus) {
+static bool focusRequestedWindow(PHLWINDOW window, const PHLWORKSPACE& workspace) {
+    if (!window)
+        return false;
+
+    Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW);
+
+    const auto FOCUSED = Desktop::focusState()->window();
+    return FOCUSED && FOCUSED->m_workspace == workspace;
+}
+
+void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bool noMouseMove, bool noFocus, PHLWINDOW focus) {
     if (!pWorkspace)
         return;
 
@@ -1451,7 +1461,8 @@ void CMonitor::changeWorkspace(const PHLWORKSPACE& pWorkspace, bool internal, bo
         }
 
         if (!noFocus && !Desktop::focusState()->monitor()->m_activeSpecialWorkspace &&
-            !(Desktop::focusState()->window() && (Desktop::focusState()->window()->m_state & WINDOW_STATE_PINNED) && Desktop::focusState()->window()->m_monitor == m_self)) {
+            !(Desktop::focusState()->window() && (Desktop::focusState()->window()->m_state & WINDOW_STATE_PINNED) && Desktop::focusState()->window()->m_monitor == m_self) &&
+            !focusRequestedWindow(focus, pWorkspace)) { // focusing another window first would enter it in the focus history
             static auto PFOLLOWMOUSE = CConfigValue<Config::INTEGER>("input:follow_mouse");
 
             const auto  PLAST_FOCUSED_WINDOW = pWorkspace->getLastFocusedWindow();

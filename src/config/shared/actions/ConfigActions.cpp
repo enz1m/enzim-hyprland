@@ -481,7 +481,7 @@ ActionResult Actions::focus(PHLWINDOW window) {
 
     if (Desktop::focusState()->monitor() && Desktop::focusState()->monitor()->m_activeWorkspace != window->m_workspace &&
         Desktop::focusState()->monitor()->m_activeSpecialWorkspace != window->m_workspace) // NOLINTNEXTLINE
-        Actions::changeWorkspace(PWORKSPACE);
+        Actions::changeWorkspace(PWORKSPACE, window);
 
     Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW, nullptr, false);
     window->warpCursor();
@@ -956,7 +956,7 @@ ActionResult Actions::setGroupActive(int index, std::optional<PHLWINDOW> w) {
     return {};
 }
 
-ActionResult Actions::changeWorkspace(PHLWORKSPACE ws) {
+ActionResult Actions::changeWorkspace(PHLWORKSPACE ws, PHLWINDOW focus) {
     if (!ws)
         return actionError("Invalid workspace", eActionErrorLevel::WARNING, eActionErrorCode::NO_TARGET);
 
@@ -983,9 +983,12 @@ ActionResult Actions::changeWorkspace(PHLWORKSPACE ws) {
 
     if (*PHIDESPECIALONWORKSPACECHANGE)
         PMONITORWORKSPACEOWNER->setSpecialWorkspace(nullptr);
-    PMONITORWORKSPACEOWNER->changeWorkspace(ws, false, true);
+    PMONITORWORKSPACEOWNER->changeWorkspace(ws, false, true, false, focus);
 
     if (PMONITOR != PMONITORWORKSPACEOWNER) {
+        if (focus)
+            Desktop::focusState()->fullWindowFocus(focus, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW);
+
         Vector2D middle  = PMONITORWORKSPACEOWNER->middle();
         auto     pWindow = ws->getFocusCandidate();
 
