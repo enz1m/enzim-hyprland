@@ -14,6 +14,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace Hyprutils::OS;
 using namespace IPC::Socket1;
@@ -46,7 +47,12 @@ IPC::Socket1::SResponse enzuiDispatchControlPeer(int fd, std::string request, pi
 static constexpr size_t REQUEST_LIMIT      = 1024 * 1024;
 static constexpr size_t FOLLOW_QUEUE_LIMIT = 64 * 1024;
 
-static int              onServerEvent(int fd, uint32_t mask, void* data) {
+// The kernel splits a longer write into pieces of at least this size, so a shorter request is whole.
+static constexpr size_t WHOLE_REQUEST_SIZE = 32 * 1024;
+// How long a longer request may pause when its sender doesn't close its side to mark the end.
+static constexpr auto REQUEST_PAUSE = std::chrono::milliseconds(50);
+
+static int            onServerEvent(int fd, uint32_t mask, void* data) {
     return rc<CUnixImpl*>(data)->onServerEvent(mask);
 }
 
@@ -88,7 +94,19 @@ void CUnixPeer::init(const SP<CUnixPeer>& self) {
             if (!peer)
                 return;
 
-            peer->m_parent.removeById(peer->id());
+            // The rest can already be waiting when the event loop was busy.
+            const auto  received = peer->m_input.size();
+            std::string request;
+            if (received == 0 || !peer->readRequest(request)) {
+                peer->m_parent.removeById(peer->id());
+                return;
+            }
+
+            if (request.empty() && peer->m_input.size() == received)
+                request = peer->takeRequest();
+
+            if (!request.empty())
+                peer->m_parent.dispatch(peer, std::move(request));
         },
         nullptr);
     g_pEventLoopManager->addTimer(m_requestTimer);
@@ -113,6 +131,7 @@ void CUnixPeer::updateMask(uint32_t mask) {
 
 bool CUnixPeer::readRequest(std::string& request) {
     std::array<char, 4096> buffer{};
+    bool                   ended = false;
 
     while (true) {
         const auto size = read(m_fd.get(), buffer.data(), buffer.size());
@@ -132,17 +151,27 @@ bool CUnixPeer::readRequest(std::string& request) {
         if (size == 0 && m_input.empty())
             return false;
 
+        ended = true;
         break;
     }
 
     if (m_input.empty())
         return true;
 
-    request = std::move(m_input);
+    if (!ended && m_input.size() >= WHOLE_REQUEST_SIZE) {
+        m_requestTimer->updateTimeout(REQUEST_PAUSE);
+        return true;
+    }
+
+    request = takeRequest();
+    return true;
+}
+
+std::string CUnixPeer::takeRequest() {
     m_requestTimer.reset();
     m_state = eState::DEFERRED;
     updateMask(0);
-    return true;
+    return std::exchange(m_input, {});
 }
 
 bool CUnixPeer::setResponse(SResponse&& response) {
@@ -324,11 +353,8 @@ int CUnixImpl::onClientEvent(int fd, uint32_t mask) {
         }
 
         if (!request.empty()) {
-            auto response = enzuiDispatchControlPeer(fd, std::move(request), peer->pid(), m_requestHandler);
-            if (!peer->setResponse(std::move(response))) {
-                removeById(peer->id());
-                return 0;
-            }
+            dispatch(peer, std::move(request));
+            return 0;
         }
     }
 
@@ -339,6 +365,16 @@ int CUnixImpl::onClientEvent(int fd, uint32_t mask) {
 
     handleResponse(peer);
     return 0;
+}
+
+void CUnixImpl::dispatch(const SP<CUnixPeer>& peer, std::string&& request) {
+    auto response = enzuiDispatchControlPeer(sc<int>(peer->id()), std::move(request), peer->pid(), m_requestHandler);
+    if (!peer->setResponse(std::move(response))) {
+        removeById(peer->id());
+        return;
+    }
+
+    handleResponse(peer);
 }
 
 SP<CUnixPeer> CUnixImpl::findByFd(int fd) const {

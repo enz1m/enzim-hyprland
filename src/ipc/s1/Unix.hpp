@@ -37,6 +37,9 @@ namespace IPC::Socket1 {
         size_t queuedBytes() const;
         void   markFollowing();
 
+        // Ends reading and hands over everything received so far.
+        std::string takeRequest();
+
       private:
         enum class eState : uint8_t {
             READING = 0,
@@ -70,6 +73,7 @@ namespace IPC::Socket1 {
 
         int          onServerEvent(uint32_t mask);
         int          onClientEvent(int fd, uint32_t mask);
+        void         dispatch(const SP<CUnixPeer>& peer, std::string&& request);
         void         removeById(size_t id);
         void         completeDeferred(const WP<CUnixPeer>& peer, SP<CPromiseResult<std::string>> result, eReplyMode mode);
 
