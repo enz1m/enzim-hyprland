@@ -19,6 +19,9 @@ namespace Desktop::History {
         const std::vector<PHLWINDOWREF>& fullHistory();
         std::vector<PHLWINDOWREF>        historyForWorkspace(PHLWORKSPACE ws);
 
+        // Makes a window the next one after `holder`, for a window that would have been focused if `holder` did not keep the focus.
+        void trackBehind(PHLWINDOW w, PHLWINDOW holder);
+
       private:
         std::vector<PHLWINDOWREF> m_history;
 

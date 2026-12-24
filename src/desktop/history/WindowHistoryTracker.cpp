@@ -25,6 +25,11 @@ void CWindowHistoryTracker::track(PHLWINDOW w) {
     m_history.emplace_back(w);
 }
 
+void CWindowHistoryTracker::trackBehind(PHLWINDOW w, PHLWINDOW holder) {
+    std::erase(m_history, w);
+    m_history.insert(std::ranges::find(m_history, holder), w);
+}
+
 const std::vector<PHLWINDOWREF>& CWindowHistoryTracker::fullHistory() {
     gc();
     return m_history;

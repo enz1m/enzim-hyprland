@@ -1668,9 +1668,15 @@ void CWindow::mapWindow() {
             Fullscreen::controller()->pushBack(Fullscreen::controller()->getFullscreenWindow(m_workspace));
     }
 
-    if (!m_fullscreenDialogOwner && !m_ruleApplicator->noFocus().valueOrDefault() && !(m_state & WINDOW_STATE_NO_INITIAL_FOCUS) &&
-        (!TRAITS.overrideRedirect || TRAITS.wantsFocus) && !workspaceSilent && !monitorSilent && (!PFORCEFOCUS || PFORCEFOCUS == m_self.lock()) &&
-        !g_pInputManager->isConstrained()) {
+    const bool WANTS_FOCUS = !m_fullscreenDialogOwner && !m_ruleApplicator->noFocus().valueOrDefault() && !(m_state & WINDOW_STATE_NO_INITIAL_FOCUS) &&
+        (!TRAITS.overrideRedirect || TRAITS.wantsFocus) && !workspaceSilent && !monitorSilent && !g_pInputManager->isConstrained();
+    const bool FOCUS_HELD = PFORCEFOCUS && PFORCEFOCUS != m_self.lock();
+
+    // It gets the focus when the window that keeps it now closes.
+    if (WANTS_FOCUS && FOCUS_HELD)
+        Desktop::History::windowTracker()->trackBehind(m_self.lock(), PFORCEFOCUS);
+
+    if (WANTS_FOCUS && !FOCUS_HELD) {
 
         // don't steal pointer focus with X11 when buttons are held (e.g., during drags)
         // if the incoming window is an OR
