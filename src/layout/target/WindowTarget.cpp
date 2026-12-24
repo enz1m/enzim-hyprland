@@ -350,7 +350,8 @@ Vector2D CWindowTarget::rememberedSize(const Vector2D& asked) {
 
     // An app that opens maximized, or at the size it had while maximized, does not tell its normal size.
     const bool MAXIMIZED = m_window->backend().traits().opensMaximized || m_window->fullscreenPolicy().pendingClientRequest().mode == Fullscreen::FSMODE_MAXIMIZED;
-    const bool COVERS    = asked.x >= available.x && asked.y >= available.y;
+    const auto BORDERS   = 2.0 * m_window->presentation().borderSize(); // a maximized window keeps its border
+    const bool COVERS    = asked.x >= available.x - BORDERS && asked.y >= available.y - BORDERS;
     const auto LIKELY    = Desktop::floatState()->likely(APP);
     auto       kept      = COVERS && LIKELY && LIKELY->maximized ? LIKELY : Desktop::floatState()->find(APP, ASKED);
     if (!kept && (MAXIMIZED || COVERS))
