@@ -1665,7 +1665,7 @@ void CWindow::mapWindow() {
         else if (*PNEWTAKESOVERFS == 1)
             requestedInternalFSMode = Fullscreen::controller()->getFullscreenModes(m_workspace).internal;
         else if (*PNEWTAKESOVERFS == 2)
-            Fullscreen::controller()->setFullscreenMode(Fullscreen::controller()->getFullscreenWindow(m_workspace), Fullscreen::FSMODE_NONE, std::nullopt);
+            Fullscreen::controller()->pushBack(Fullscreen::controller()->getFullscreenWindow(m_workspace));
     }
 
     if (!m_fullscreenDialogOwner && !m_ruleApplicator->noFocus().valueOrDefault() && !(m_state & WINDOW_STATE_NO_INITIAL_FOCUS) &&
@@ -1684,6 +1684,11 @@ void CWindow::mapWindow() {
         m_presentation->warpDimPercent(0.F);
     }
 
+    // A window closed maximized opens maximized again, but does not end the fullscreen of another window.
+    if (m_openedSize && m_openedSize->maximized && !requestedInternalFSMode && !requestedClientFSMode && !requestedFSState &&
+        Fullscreen::controller()->getFullscreenModes(m_workspace).internal != Fullscreen::FSMODE_FULLSCREEN)
+        requestedInternalFSMode = Fullscreen::FSMODE_MAXIMIZED;
+
     if (requestedClientFSMode == Fullscreen::FSMODE_FULLSCREEN && m_fullscreenPolicy->requestSuppression().fullscreen)
         requestedClientFSMode.reset();
     if (requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED && m_fullscreenPolicy->requestSuppression().maximize)
@@ -1696,7 +1701,7 @@ void CWindow::mapWindow() {
         if (Fullscreen::controller()->hasFullscreen(m_workspace)) {
             auto fsWindow              = Fullscreen::controller()->getFullscreenWindow(m_workspace);
             wasFullscreenLayoutHandled = Fullscreen::controller()->layoutManagedFS(fsWindow);
-            Fullscreen::controller()->setFullscreenMode(fsWindow, Fullscreen::FSMODE_NONE);
+            Fullscreen::controller()->pushBack(fsWindow);
         }
         m_realPosition->warp();
         m_realSize->warp();
@@ -1709,6 +1714,9 @@ void CWindow::mapWindow() {
         else if (requestedInternalFSMode.has_value() || requestedClientFSMode.has_value())
             Fullscreen::controller()->setFullscreenMode(m_self.lock(), requestedInternalFSMode, requestedClientFSMode, wasFullscreenLayoutHandled);
     }
+
+    if (m_openedSize && m_openedSize->maximized && !Fullscreen::controller()->isFullscreen(m_self.lock()))
+        m_pushedBack = normalSize();
 
     // recheck idle inhibitors
     g_pInputManager->recheckIdleInhibitorStatus();
@@ -1771,12 +1779,14 @@ void CWindow::rememberSize() {
     if (!m_openedSize || !m_target->floating())
         return;
 
-    const auto SIZE = normalSize();
+    auto       size        = normalSize();
+    const bool PUSHED_BACK = m_pushedBack && std::abs(size.x - m_pushedBack->x) < 2 && std::abs(size.y - m_pushedBack->y) < 2;
     // A size cut down by a small screen must not replace the one for a bigger screen.
-    if (const auto& CAPPED = m_openedSize->capped; CAPPED && std::abs(SIZE.x - CAPPED->x) < 2 && std::abs(SIZE.y - CAPPED->y) < 2)
-        return;
+    if (const auto& CAPPED = m_openedSize->capped; CAPPED && std::abs(size.x - CAPPED->x) < 2 && std::abs(size.y - CAPPED->y) < 2)
+        size = m_openedSize->wanted;
 
-    Desktop::floatState()->remember({.appID = m_openedSize->appID, .asked = m_openedSize->asked, .size = SIZE});
+    const bool MAXIMIZED = PUSHED_BACK || Fullscreen::controller()->isFullscreen(m_self.lock(), Fullscreen::FSMODE_MAXIMIZED);
+    Desktop::floatState()->remember({.appID = m_openedSize->appID, .asked = m_openedSize->asked, .size = size, .maximized = MAXIMIZED});
 }
 
 Vector2D CWindow::normalSize() const {

@@ -58,6 +58,9 @@ namespace Fullscreen {
         void setFullscreenMode(const PHLWINDOW window, std::optional<eFullscreenMode> internal = std::nullopt, std::optional<eFullscreenMode> client = std::nullopt,
                                std::optional<bool> layoutAware = std::nullopt, eFullscreenMutationContext context = FULLSCREEN_MUTATION_NORMAL);
 
+        /// Ends the fullscreen or maximize of a window because another window takes its place.
+        void pushBack(const PHLWINDOW window);
+
         // Misc. Operations
 
         // In order to avoid re-setting an FS window's size over and over again if it's FS and already set to the correct value.

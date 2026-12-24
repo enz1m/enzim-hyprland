@@ -420,6 +420,13 @@ void CFullscreenController::setFullscreenMode(const PHLWINDOW window, std::optio
         window->fullscreenPolicy().setRestoreClientMaximized(false);
 }
 
+void CFullscreenController::pushBack(const PHLWINDOW window) {
+    const bool WAS_MAXIMIZED = isFullscreen(window, FSMODE_MAXIMIZED);
+    setFullscreenMode(window, FSMODE_NONE);
+    if (WAS_MAXIMIZED)
+        window->m_pushedBack = window->normalSize();
+}
+
 void CFullscreenController::setWindowFullscreenModeInternal(const PHLWINDOW window, const eFullscreenMode mode, bool layoutAware, eFullscreenMutationContext context) {
 
     if (!window || !validMapped(window) || !window->m_monitor || !window->m_workspace)
@@ -450,8 +457,11 @@ void CFullscreenController::setWindowFullscreenModeInternal(const PHLWINDOW wind
         // Layout FS handling allows for layering a floating FS winow ontop of a tiled one. Default does not.
         const auto COVERING_FS_WINDOW = Fullscreen::controller()->getFullscreenWindow(WORKSPACE, true);
         if (!Fullscreen::controller()->layoutManagedFS(COVERING_FS_WINDOW))
-            setFullscreenMode(COVERING_FS_WINDOW, FSMODE_NONE);
+            pushBack(COVERING_FS_WINDOW);
     }
+
+    if (INTERNAL_FS_MODE_CHANGED)
+        window->m_pushedBack.reset();
 
     // Swallow the set_maximized echo clients send after fullscreen exit.
     if (context == FULLSCREEN_MUTATION_NORMAL && INTERNAL_FS_MODE_CHANGED && !window->isFloating() && (getFullscreenModes(window).internal == FSMODE_FULLSCREEN) &&

@@ -191,11 +191,16 @@ namespace Desktop::View {
         struct SOpenedSize {
             std::string             appID;
             Vector2D                asked;
+            Vector2D                wanted;
             std::optional<Vector2D> capped; // set when the screen was too small for the wanted size
+            bool                    maximized = false;
         };
 
         // How this window opened, when its size is remembered.
         std::optional<SOpenedSize> m_openedSize;
+
+        // The size it got when another window kept it from being maximized. It still counts as maximized until it gets another size.
+        std::optional<Vector2D> m_pushedBack;
 
         // For the list lookup
         bool operator==(const CWindow& rhs) const;

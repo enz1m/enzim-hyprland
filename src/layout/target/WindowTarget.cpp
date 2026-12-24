@@ -350,26 +350,36 @@ Vector2D CWindowTarget::rememberedSize(const Vector2D& asked) {
 
     // An app that opens maximized, or at the size it had while maximized, does not tell its normal size.
     const bool MAXIMIZED = m_window->backend().traits().opensMaximized || m_window->fullscreenPolicy().pendingClientRequest().mode == Fullscreen::FSMODE_MAXIMIZED;
-    auto       kept      = Desktop::floatState()->find(APP, ASKED);
-    if (!kept && (MAXIMIZED || (asked.x >= available.x && asked.y >= available.y)))
-        kept = Desktop::floatState()->largest(APP);
+    const bool COVERS    = asked.x >= available.x && asked.y >= available.y;
+    const auto LIKELY    = Desktop::floatState()->likely(APP);
+    auto       kept      = COVERS && LIKELY && LIKELY->maximized ? LIKELY : Desktop::floatState()->find(APP, ASKED);
+    if (!kept && (MAXIMIZED || COVERS))
+        kept = LIKELY;
 
     // An extra window with a size of its own, such as picture-in-picture, is not a normal window of its app.
     const bool EXTRA = !kept && !alone && !MAXIMIZED;
 
-    auto size = kept.value_or(asked);
+    auto       size = kept ? kept->size : asked;
     if (!kept && !EXTRA && (MAXIMIZED || (!m_window->backend().isX11() && asked.x <= UNUSABLE && asked.y <= UNUSABLE))) {
         size   = (available * DEFAULT_SHARE).floor();
         size.x = std::min(size.x, LARGEST_DEFAULT.x);
         size.y = std::min(size.y, LARGEST_DEFAULT.y);
     }
 
+    const auto WANTED = size;
     const bool CAPPED = size.x > available.x || size.y > available.y;
     size              = clampSizeForDesired({std::min(size.x, available.x), std::min(size.y, available.y)});
 
     m_window->m_openedSize.reset();
+    m_window->m_pushedBack.reset();
     if (!EXTRA)
-        m_window->m_openedSize = Desktop::View::CWindow::SOpenedSize{.appID = APP, .asked = ASKED, .capped = CAPPED ? std::optional{size} : std::nullopt};
+        m_window->m_openedSize = Desktop::View::CWindow::SOpenedSize{
+            .appID     = APP,
+            .asked     = ASKED,
+            .wanted    = WANTED,
+            .capped    = CAPPED ? std::optional{size} : std::nullopt,
+            .maximized = kept && kept->maximized && alone, // a further window opens at its normal size beside it
+        };
     return size;
 }
 
