@@ -349,8 +349,13 @@ void CImageCopyCaptureCursorSession::sendCursorEvents() {
     if (PERM != PERMISSION_RULE_ALLOW_MODE_ALLOW)
         return;
 
-    CBox sourceBox = m_source->logicalBox();
-    bool overlaps  = Pointer::mgr()->getCursorBoxGlobal().overlaps(sourceBox) && enzuiPointerPlace().kind != ENZUI_POINTER_PRIVATE;
+    CBox       sourceBox = m_source->logicalBox();
+    const auto PLACE     = enzuiPointerPlace();
+    bool       overlaps  = Pointer::mgr()->getCursorBoxGlobal().overlaps(sourceBox) && PLACE.kind != ENZUI_POINTER_PRIVATE;
+
+    // Another window may cover the shared one, which the picture doesn't show.
+    if (m_source->m_window && PLACE.window != m_source->m_window)
+        overlaps = false;
 
     if (m_entered && !overlaps) {
         m_entered = false;
