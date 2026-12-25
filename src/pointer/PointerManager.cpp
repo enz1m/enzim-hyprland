@@ -14,7 +14,6 @@
 #include "debug/log/Logger.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../render/pass/ClearPassElement.hpp"
-#include "../render/pass/MonitorCopyPassElement.hpp"
 #include "../render/pass/TexPassElement.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../render/Renderer.hpp"
@@ -721,12 +720,8 @@ void CPointerManager::renderSoftwareCursorsFor(PHLMONITOR pMonitor, const Time::
     data.tex = texture;
     data.box = box.round();
 
-    if (!screencopy && pMonitor->needsACopyFB()) {
-        // zoom and the fade to black apply to the finished picture, cursor included
-        pMonitor->resources()->m_mirrorHasCursor = g_pHyprRenderer->m_renderData.mouseZoomFactor != 1.F || pMonitor->m_dpmsBlackOpacity->value() != 0.F;
-        if (!pMonitor->resources()->m_mirrorHasCursor)
-            g_pHyprRenderer->m_renderPass.add(makeUnique<CMonitorCopyPassElement>());
-    }
+    if (!screencopy && pMonitor->needsACopyFB())
+        pMonitor->resources()->m_mirrorHasCursor = !g_pHyprRenderer->queueMirrorCopy(pMonitor);
 
     g_pHyprRenderer->m_renderPass.add(makeUnique<CTexPassElement>(std::move(data)));
 

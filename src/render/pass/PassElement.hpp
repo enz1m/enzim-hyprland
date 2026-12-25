@@ -37,6 +37,7 @@ class IPassElement {
     virtual CRegion             opaqueRegion(); // in monitor-local logical coordinates
     virtual bool                disableSimplification();
     virtual bool                requiresFullDamage();
+    virtual bool                copiesBelow(); // needs everything below drawn, even what is covered later
 
     // cached results, computed once per frame in CRenderPass::render()
     bool needsLiveBlurCached       = false;

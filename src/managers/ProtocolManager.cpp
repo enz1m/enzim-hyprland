@@ -466,10 +466,9 @@ namespace EnzuiAdmission {
     static const std::string& setting(const char* name) {
         static const std::unordered_map<std::string, std::string> STARTUP = [] {
             std::unordered_map<std::string, std::string> values;
-            for (const auto* key :
-                 {"ENZUI_PRIVILEGED_CLIENTS", "ENZUI_SHELL_EXE", "ENZUI_SHELL_LAUNCHER_PID", "ENZUI_SHELL_LAUNCHER_START", "ENZUI_SHELL_LAUNCHER_FD", "ENZUI_PORTAL_EXES",
-                  "ENZUI_PORTAL_INPUT_EXES", "ENZUI_PORTAL_HELPER_EXES", "ENZUI_DEV_PRIVILEGED_EXES", "ENZUI_CONTROL_EXES", "ENZUI_IME_EXES",
-                  "ENZUI_TEXT_COMMIT_EXES", "ENZUI_LOCK_EXE", "LD_LIBRARY_PATH"})
+            for (const auto* key : {"ENZUI_PRIVILEGED_CLIENTS", "ENZUI_SHELL_EXE", "ENZUI_SHELL_LAUNCHER_PID", "ENZUI_SHELL_LAUNCHER_START", "ENZUI_SHELL_LAUNCHER_FD",
+                                    "ENZUI_PORTAL_EXES", "ENZUI_PORTAL_INPUT_EXES", "ENZUI_PORTAL_HELPER_EXES", "ENZUI_DEV_PRIVILEGED_EXES", "ENZUI_CONTROL_EXES", "ENZUI_IME_EXES",
+                                    "ENZUI_TEXT_COMMIT_EXES", "ENZUI_RECORDER_EXES", "ENZUI_LOCK_EXE", "LD_LIBRARY_PATH"})
                 values.emplace(key, getenv(key) ? getenv(key) : "");
             return values;
         }();
@@ -975,6 +974,14 @@ namespace EnzuiAdmission {
         return allowed && unchanged(owner, proc);
     }
 
+    static bool recorder(const wl_client* client) {
+        if (!client)
+            return false;
+        auto  owner = peer(wl_client_get_fd(const_cast<wl_client*>(client)));
+        SProc proc;
+        return owner.pid > 0 && readProc(owner.pid, proc) && !injected(owner.pid) && exeInList(owner.pid, "ENZUI_RECORDER_EXES") && unchanged(owner, proc);
+    }
+
     static constexpr size_t WRITING_SELECTION_LIMIT = 4096;
     static constexpr size_t WRITING_RESULT_LIMIT    = 8192;
 
@@ -1386,7 +1393,8 @@ bool enzuiAllowsControl(std::string_view command, bool refresh) {
 }
 
 std::string enzuiAdmitAppId(const wl_client* client, std::string id) {
-    if (!EnzuiAdmission::enforcing() || !enzuiShellAppId(id) || EnzuiAdmission::appIdAllowed(client))
+    const bool RECORDER = id == ENZUI_RECORDER_CONTROLS;
+    if (!EnzuiAdmission::enforcing() || (!RECORDER && !enzuiShellAppId(id)) || (RECORDER ? EnzuiAdmission::recorder(client) : EnzuiAdmission::appIdAllowed(client)))
         return id;
     LOG(Log::DEBUG, "enzUI admission: ignoring the shell application id {} from an unverified client", id);
     return "";

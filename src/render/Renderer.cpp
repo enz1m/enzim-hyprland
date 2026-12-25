@@ -49,6 +49,7 @@
 #include "macros.hpp"
 #include "pass/TexPassElement.hpp"
 #include "pass/ClearPassElement.hpp"
+#include "pass/MonitorCopyPassElement.hpp"
 #include "pass/RectPassElement.hpp"
 #include "pass/RendererHintsPassElement.hpp"
 #include "pass/SurfacePassElement.hpp"
@@ -569,6 +570,43 @@ UP<CScopeGuard> IHyprRenderer::redirectPass(CRenderPass* pass) {
     return makeUnique<CScopeGuard>([this, oldPass] { m_currentPass = oldPass; });
 }
 
+static bool isOutsideCaptures(PHLWINDOW window) {
+    return (window->m_state & WINDOW_STATE_PINNED) && window->isFloating() && window->m_ruleApplicator->outsideCaptures().valueOrDefault();
+}
+
+bool IHyprRenderer::queueMirrorCopy(PHLMONITOR pMonitor) {
+    // zoom and the fade to black apply to the finished picture
+    if (m_renderData.mouseZoomFactor != 1.F || pMonitor->m_dpmsBlackOpacity->value() != 0.F)
+        return false;
+
+    if (!std::exchange(pMonitor->resources()->m_mirrorQueued, true))
+        m_renderPass.add(makeUnique<CMonitorCopyPassElement>());
+
+    return true;
+}
+
+void IHyprRenderer::renderOutsideCaptures(PHLMONITOR pMonitor, const Time::steady_tp& time) {
+    if (g_pSessionLockManager->isSessionLocked())
+        return;
+
+    std::vector<PHLWINDOW> windows;
+    for (auto const& w : Desktop::windowState()->windows()) {
+        if (w->mapped() && !w->isHidden() && isOutsideCaptures(w) && shouldRenderWindow(w, pMonitor))
+            windows.emplace_back(w);
+    }
+
+    if (windows.empty())
+        return;
+
+    if (pMonitor->needsACopyFB())
+        queueMirrorCopy(pMonitor);
+
+    CScopeGuard guard([this] { m_renderingOutsideCaptures = false; });
+    m_renderingOutsideCaptures = true;
+    for (auto const& w : windows)
+        renderWindow(w, pMonitor, time, true, RENDER_PASS_ALL);
+}
+
 void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const Time::steady_tp& time, bool decorate, eRenderPassMode mode, bool ignorePosition, bool standalone,
                                  const Vector2D& offset) {
     if (pWindow->isHidden() && !standalone)
@@ -578,6 +616,9 @@ void IHyprRenderer::renderWindow(PHLWINDOW pWindow, PHLMONITOR pMonitor, const T
         return;
 
     if (!pWindow->mapped())
+        return;
+
+    if (!standalone && !m_renderingOutsideCaptures && isOutsideCaptures(pWindow))
         return;
 
     TRACY_GPU_ZONE("RenderWindow");
@@ -2318,6 +2359,8 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
 
     finalDamage = damage;
 
+    pMonitor->resources()->m_mirrorQueued = false;
+
     // update damage in renderdata as we modified it
     setDamage(damage, finalDamage);
 
@@ -2369,6 +2412,8 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
                 Debug::overlay()->draw();
                 endRenderOverlay = std::chrono::high_resolution_clock::now();
             }
+
+            renderOutsideCaptures(pMonitor, NOW);
 
             if (*PDAMAGEBLINK && damageBlinkCleanup == 0) {
                 CRectPassElement::SRectData data;

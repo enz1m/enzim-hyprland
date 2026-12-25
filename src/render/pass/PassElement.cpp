@@ -27,3 +27,7 @@ bool IPassElement::undiscardable() {
 std::vector<UP<IPassElement>> IPassElement::draw() {
     return {};
 }
+
+bool IPassElement::copiesBelow() {
+    return false;
+}

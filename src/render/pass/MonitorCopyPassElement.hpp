@@ -10,6 +10,7 @@ class CMonitorCopyPassElement : public IPassElement {
     virtual bool                          needsLiveBlur();
     virtual bool                          needsPrecomputeBlur();
     virtual bool                          undiscardable();
+    virtual bool                          copiesBelow();
 
     virtual const char*                   passName() {
         return "CMonitorCopyPassElement";

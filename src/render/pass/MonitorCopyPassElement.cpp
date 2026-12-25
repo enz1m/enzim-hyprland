@@ -22,3 +22,7 @@ bool CMonitorCopyPassElement::needsPrecomputeBlur() {
 bool CMonitorCopyPassElement::undiscardable() {
     return true;
 }
+
+bool CMonitorCopyPassElement::copiesBelow() {
+    return true;
+}

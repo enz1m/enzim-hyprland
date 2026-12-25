@@ -4,6 +4,9 @@
 #include <array>
 #include <string_view>
 
+// The controls of the screen recorder, which captures leave out. Reserved for its verified executable.
+inline constexpr std::string_view ENZUI_RECORDER_CONTROLS = "dev.enzim.Studio.Control";
+
 // Wayland app IDs of the Shell's own surfaces and dialogs. Project apps share the dev.enzim. prefix,
 // so only these names are reserved for verified Shell executables.
 inline bool enzuiShellAppId(std::string_view id) {

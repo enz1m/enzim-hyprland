@@ -67,8 +67,12 @@ void CRenderPass::simplify(bool willBlur, const CRegion& liveBlurRegion) {
 
     // TODO: use precompute blur for instances where there is nothing in between
 
-    CRegion newDamage = m_damage.copy().intersect(CBox{{}, pMonitor->m_transformedSize});
+    const CRegion fullDamage = m_damage.copy().intersect(CBox{{}, pMonitor->m_transformedSize});
+    CRegion       newDamage  = fullDamage.copy();
     for (auto& el : m_passElements | std::views::reverse) {
+
+        if (el.element->copiesBelow())
+            newDamage = fullDamage.copy();
 
         if (newDamage.empty() && !el.element->undiscardable()) {
             el.discard = true;

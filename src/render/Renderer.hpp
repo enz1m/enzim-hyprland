@@ -281,6 +281,9 @@ namespace Render {
         void renderLockRecoveryAfterGrace(PHLMONITOR);
         void renderSessionLockSurface(WP<SSessionLockSurface>, PHLMONITOR, const Time::steady_tp&);
         void renderDragIcon(PHLMONITOR, const Time::steady_tp&);
+        // copies the monitor for captures and mirrors at this point of the frame, false if it can only be copied finished
+        bool                              queueMirrorCopy(PHLMONITOR);
+        void                              renderOutsideCaptures(PHLMONITOR, const Time::steady_tp&); // windows that captures and mirrors leave out
         void renderIMEPopup(CInputPopup*, PHLMONITOR, const Time::steady_tp&);
         void renderSessionLockPrimer(PHLMONITOR pMonitor);
         void renderSessionLockMissing(PHLMONITOR pMonitor);
@@ -298,6 +301,7 @@ namespace Render {
         bool                              m_cursorHasSurface        = false;
         SP<Aquamarine::IBuffer>           m_currentBuffer           = nullptr;
         eRenderMode                       m_renderMode              = RENDER_MODE_NORMAL;
+        bool                              m_renderingOutsideCaptures = false;
         bool                              m_nvidia                  = false;
         bool                              m_intel                   = false;
         bool                              m_software                = false;
