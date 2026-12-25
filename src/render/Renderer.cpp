@@ -351,6 +351,9 @@ bool IHyprRenderer::shouldRenderMonitor(PHLMONITOR monitor) {
 }
 
 void IHyprRenderer::renderWorkspaceWindowsFullscreen(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& time) {
+    const auto covering = [](const PHLWINDOW& w) {
+        return w->isFloating() ? Fullscreen::controller()->isFullscreen(w, Fullscreen::FSMODE_FULLSCREEN) : Fullscreen::controller()->isFullscreen(w);
+    };
     PHLWINDOW  pWorkspaceWindow = nullptr;
     const bool SPECIAL          = pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL;
 
@@ -366,7 +369,7 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(PHLMONITOR pMonitor, PHLWOR
         if (w->presentation().alphaValue(WINDOW_ALPHA_FADE) * w->presentation().alphaValue(WINDOW_ALPHA_FULLSCREEN) == 0.f)
             continue;
 
-        if (Fullscreen::controller()->isFullscreen(w))
+        if (covering(w))
             continue;
 
         windows.emplace_back(w);
@@ -406,7 +409,7 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(PHLMONITOR pMonitor, PHLWOR
     for (auto const& w : Desktop::windowState()->windows()) {
         const auto PWORKSPACE = w->m_workspace;
 
-        if (w->m_workspace != pWorkspace || !Fullscreen::controller()->isFullscreen(w)) {
+        if (w->m_workspace != pWorkspace || !covering(w)) {
             if (!(PWORKSPACE && (PWORKSPACE->m_renderOffset->isBeingAnimated() || PWORKSPACE->m_alpha->isBeingAnimated() || PWORKSPACE->m_forceRendering)))
                 continue;
 
@@ -414,7 +417,7 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(PHLMONITOR pMonitor, PHLWOR
                 continue;
         }
 
-        if (!Fullscreen::controller()->isFullscreen(w))
+        if (!covering(w))
             continue;
 
         if (w->m_monitor == pWorkspace->m_monitor && SPECIAL != w->onSpecialWorkspace())
@@ -435,7 +438,7 @@ void IHyprRenderer::renderWorkspaceWindowsFullscreen(PHLMONITOR pMonitor, PHLWOR
     // then render windows over fullscreen.
     for (auto const& w : Desktop::windowState()->windows()) {
         const bool shouldSkipWindow =
-            w->m_workspace != pWorkspaceWindow->m_workspace || !w->isFloating() || !w->shouldRenderOverFullscreen() || !w->mapped() || Fullscreen::controller()->isFullscreen(w);
+            w->m_workspace != pWorkspaceWindow->m_workspace || !w->isFloating() || !w->shouldRenderOverFullscreen() || !w->mapped() || covering(w);
 
         if (shouldSkipWindow)
             continue;

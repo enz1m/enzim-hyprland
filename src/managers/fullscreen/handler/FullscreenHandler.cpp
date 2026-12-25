@@ -60,12 +60,13 @@ bool IFullscreenHandler::isFullscreen(SP<Layout::ITarget> target, const std::opt
 }
 
 bool IFullscreenHandler::hasFullscreen(const std::optional<bool> covering) {
-    return std::ranges::any_of(m_fsTargets, [&](const auto& e) { return (e.first && e.second.internal != FSMODE_NONE); });
+    return getFullscreen(covering) != nullptr;
 }
 
 SP<Layout::ITarget> IFullscreenHandler::getFullscreen(const std::optional<bool> covering) {
     for (const auto& e : m_fsTargets) {
-        if (e.first && e.second.internal != FSMODE_NONE)
+        // Floating maximization owns geometry but never the workspace stacking order.
+        if (e.first && e.second.internal != FSMODE_NONE && !(e.first->floating() && e.second.internal == FSMODE_MAXIMIZED))
             return e.first.lock();
     }
     return nullptr;
@@ -106,9 +107,12 @@ eFullscreenRequestResult IFullscreenHandler::requestFullscreen(const SFullscreen
 
     setTargetSizeAndPosition(TARGET);
 
+    if (TARGET->floating() && request.currentMode != FSMODE_FULLSCREEN && request.mode != FSMODE_FULLSCREEN)
+        return FULLSCREEN_REQUEST_DEFAULT_HANDLED;
+
     setNoMembersAboveFullscreen();
 
-    Animation::Workspace::setFullscreenFadeAnimation(WORKSPACE, request.mode != FSMODE_NONE ? Animation::Workspace::ANIMATION_TYPE_IN : Animation::Workspace::ANIMATION_TYPE_OUT);
+    Animation::Workspace::setFullscreenFadeAnimation(WORKSPACE, controller()->hasFullscreen(WORKSPACE) ? Animation::Workspace::ANIMATION_TYPE_IN : Animation::Workspace::ANIMATION_TYPE_OUT);
 
     /* Setting DS and VRR */
 
@@ -119,7 +123,7 @@ eFullscreenRequestResult IFullscreenHandler::requestFullscreen(const SFullscreen
     if (*PDIRECTSCANOUT == 1 || (*PDIRECTSCANOUT == 2 && WINDOW->getContentType() == NContentType::CONTENT_TYPE_GAME)) {
         auto surf = WINDOW->getSolitaryResource();
         if (surf)
-            g_pHyprRenderer->setSurfaceScanoutMode(surf, request.mode != FSMODE_NONE ? MONITOR : nullptr);
+            g_pHyprRenderer->setSurfaceScanoutMode(surf, request.mode == FSMODE_FULLSCREEN ? MONITOR : nullptr);
     }
     Config::monitorRuleMgr()->ensureVRR(MONITOR);
 
@@ -218,9 +222,17 @@ void IFullscreenHandler::setTargetSizeAndPosition(const SP<Layout::ITarget> targ
 
 void IFullscreenHandler::syncTargetSizeAndPosition() {
 
-    // Expected Dimensions logic must be the same as updatePos(), and setting dimensions code must be the same as in setTargetSizeAndPosition(). Keep in sync
+    // Recalculating geometry can remove targets from the handler.
+    std::vector<SP<Layout::ITarget>> targets;
+    for (const auto& [target, mode] : m_fsTargets) {
+        if (target && mode.internal != FSMODE_NONE)
+            targets.push_back(target.lock());
+    }
+    for (const auto& target : targets)
+        syncGeometry(target);
+}
 
-    const auto FS_TARGET            = getFullscreen(true);
+void IFullscreenHandler::syncGeometry(const SP<Layout::ITarget>& FS_TARGET) {
     const auto TARGET_INTERNAL_MODE = getFullscreenModes(FS_TARGET).internal;
 
     // If not FS, let the layout's recalculate() handle window pos/size
@@ -277,15 +289,13 @@ void IFullscreenHandler::setNoMembersAboveFullscreen(const std::optional<SP<Layo
     if (!getSpace() || !getSpace()->workspace() || !getSpace()->workspace()->m_monitor)
         return;
 
-    const auto SPACE     = getSpace();
-    const auto WORKSPACE = SPACE->workspace();
+    const auto WORKSPACE = getSpace()->workspace();
     const auto MONITOR   = WORKSPACE->m_monitor;
-
-    const bool SET = hasFullscreen(true);
+    const auto OWNER     = controller()->getFullscreenWindow(WORKSPACE);
 
     for (auto const& w : Desktop::windowState()->windows()) {
-        if (w && w->m_workspace == getSpace()->workspace() && !isFullscreen(w->windowTarget()) && !(w->m_state & Desktop::View::WINDOW_STATE_PINNED)) {
-            w->fullscreenPolicy().setAllowedOverFullscreen(!SET);
+        if (w && w->m_workspace == WORKSPACE && w != OWNER && !(w->m_state & Desktop::View::WINDOW_STATE_PINNED)) {
+            w->fullscreenPolicy().setAllowedOverFullscreen(!OWNER);
             w->updateFullscreenInputState();
         }
     }

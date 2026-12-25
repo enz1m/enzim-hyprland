@@ -81,6 +81,7 @@ namespace Fullscreen {
         SP<Layout::CAlgorithm>        getParent() const;
 
       private:
+        void syncGeometry(const SP<Layout::ITarget>& target);
         std::unordered_map<WP<Layout::ITarget>, SFullscreenMode> m_fsTargets;
 
         // Must be defined by each layout's handler

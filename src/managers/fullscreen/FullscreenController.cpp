@@ -452,11 +452,12 @@ void CFullscreenController::setWindowFullscreenModeInternal(const PHLWINDOW wind
     if (window->isFloating() && WINDOW_FS_MODE.internal == FSMODE_NONE && mode != FSMODE_NONE)
         g_pHyprRenderer->damageWindow(window);
 
-    if (context == FULLSCREEN_MUTATION_NORMAL && hasFullscreen(WORKSPACE) && !isFullscreen(window) && !layoutAware) {
+    const bool TAKES_WORKSPACE = window->isFloating() ? mode == FSMODE_FULLSCREEN : mode != FSMODE_NONE;
+    if (context == FULLSCREEN_MUTATION_NORMAL && TAKES_WORKSPACE && !layoutAware && hasFullscreen(WORKSPACE)) {
 
         // Layout FS handling allows for layering a floating FS winow ontop of a tiled one. Default does not.
         const auto COVERING_FS_WINDOW = Fullscreen::controller()->getFullscreenWindow(WORKSPACE, true);
-        if (!Fullscreen::controller()->layoutManagedFS(COVERING_FS_WINDOW))
+        if (COVERING_FS_WINDOW != window && !layoutManagedFS(COVERING_FS_WINDOW))
             pushBack(COVERING_FS_WINDOW);
     }
 

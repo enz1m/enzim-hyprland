@@ -10,11 +10,7 @@ void IFloatingAlgorithm::recalculate(eRecalculateReason reason) {
     if (!m_parent || !m_parent->space())
         return;
 
-    // Avoid further pos recalc if in fullscreen
-    if (Fullscreen::controller()->hasFullscreen(m_parent->space()->workspace(), true)) {
-        m_defaultFullscreenHandler->syncTargetSizeAndPosition();
-        return;
-    }
+    m_defaultFullscreenHandler->syncTargetSizeAndPosition();
 }
 
 void IFloatingAlgorithm::recenter(SP<ITarget> t) {
