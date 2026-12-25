@@ -81,6 +81,8 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
         m_touchData.touchFocusLockSurface = LOCK;
         const auto SURFACE                = LOCK->pWlrSurface.lock();
         m_touchData.touchFocusSurface     = SURFACE;
+
+        m_heldTouches[{e.device.get(), e.touchID}] = {.monitor = PMONITOR, .pos = TOUCH_COORDS};
         g_pSeatManager->sendTouchDown(SURFACE, e.timeMs, e.touchID, TOUCH_COORDS - PMONITOR->m_position, USER_PRESS);
         return;
     }
@@ -171,7 +173,7 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
 
 void CInputManager::onTouchUp(ITouch::SUpEvent e, const SP<ITouch>& device) {
     m_lastInputTouch = true;
-    m_heldTouches.erase({device.get(), e.touchID});
+    const bool HELD = m_heldTouches.erase({device.get(), e.touchID}) > 0;
 
     Event::SCallbackInfo info;
     Event::bus()->m_events.input.touch.up.emit(e, info);
@@ -185,7 +187,7 @@ void CInputManager::onTouchUp(ITouch::SUpEvent e, const SP<ITouch>& device) {
         return;
     }
 
-    if (m_touchData.touchFocusSurface)
+    if (HELD && m_touchData.touchFocusSurface)
         g_pSeatManager->sendTouchUp(e.timeMs, e.touchID);
 }
 
@@ -251,6 +253,9 @@ void CInputManager::onTouchMove(ITouch::SMotionEvent e, const SP<ITouch>& device
         refocus(m_touchData.lastTouchPos);
         return;
     }
+    // A finger that landed on nothing must not reach the surface another touch focused.
+    if (!m_heldTouches.contains({device.get(), e.touchID}))
+        return;
     if (m_touchData.touchFocusLockSurface) {
         const auto PMONITOR = State::monitorState()->query().id(m_touchData.touchFocusLockSurface->iMonitorID).run();
         if (!PMONITOR)
