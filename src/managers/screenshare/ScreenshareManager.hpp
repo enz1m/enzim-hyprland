@@ -112,6 +112,9 @@ namespace Screenshare {
         eScreenshareError share(PHLMONITOR monitor, SP<IHLBuffer> buffer, FSourceBoxCallback sourceBoxCallback, FScreenshareCallback callback);
         void              stop();
 
+        // buffer pixels of the captured source per logical pixel
+        void setScale(float scale);
+
         // constraints
         DRMFormat format() const;
         Vector2D  bufferSize() const;
@@ -131,6 +134,8 @@ namespace Screenshare {
 
         wl_client*              m_client = nullptr;
         WP<CWLPointerResource>  m_pointer;
+
+        float                   m_scale = 1.F;
 
         // constraints
         DRMFormat m_format     = 0 /* DRM_FORMAT_INVALID */;
@@ -152,6 +157,7 @@ namespace Screenshare {
 
         bool copy();
         void render();
+        void onCursorChanged();
         void calculateConstraints();
 
         friend class CScreenshareFrame;

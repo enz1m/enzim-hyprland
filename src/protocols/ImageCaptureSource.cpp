@@ -48,7 +48,7 @@ CBox CImageCaptureSource::logicalBox() {
     if (!m_monitor.expired())
         return m_monitor->logicalBox();
     if (!m_window.expired())
-        return m_window->getFullWindowBoundingBox();
+        return m_window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
     return CBox();
 }
 

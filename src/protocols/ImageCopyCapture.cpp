@@ -103,11 +103,7 @@ CImageCopyCaptureCursorSession::CImageCopyCaptureCursorSession(SP<CExtImageCopyC
     if (!m_source || (!m_source->m_monitor && !m_source->m_window))
         return;
 
-    const auto PMONITOR = m_source->m_window ? m_source->m_window->m_monitor.lock() : m_source->m_monitor.lock();
-
     sendCursorEvents();
-    if (PMONITOR)
-        m_listeners.commit = PMONITOR->m_events.commit.listen([this] { sendCursorEvents(); });
 
     m_resource->setDestroy([this](CExtImageCopyCaptureCursorSessionV1* pMgr) { PROTO::imageCopyCapture->destroyResource(this); });
     m_resource->setOnDestroy([this](CExtImageCopyCaptureCursorSessionV1* pMgr) { PROTO::imageCopyCapture->destroyResource(this); });
@@ -142,6 +138,9 @@ CImageCopyCaptureCursorSession::CImageCopyCaptureCursorSession(SP<CExtImageCopyC
             m_sessionResource->sendStopped();
             return;
         }
+
+        if (m_monitor)
+            m_session->setScale(m_monitor->m_scale);
 
         m_listeners.constraintsChanged = m_session->m_events.constraintsChanged.listen([this]() { sendConstraints(); });
         m_listeners.stopped            = m_session->m_events.stopped.listen([this] { stopCapture(); });
@@ -325,6 +324,20 @@ void CImageCopyCaptureCursorSession::sendConstraints() {
 void CImageCopyCaptureCursorSession::sendCursorEvents() {
     if (!good() || !m_source)
         return;
+
+    const auto PMONITOR = m_source->m_window ? m_source->m_window->m_monitor.lock() : m_source->m_monitor.lock();
+    if (!PMONITOR)
+        return;
+
+    // a window can move to another monitor during the capture
+    if (PMONITOR != m_monitor) {
+        m_monitor          = PMONITOR;
+        m_listeners.commit = PMONITOR->m_events.commit.listen([this] { sendCursorEvents(); });
+    }
+
+    if (m_session)
+        m_session->setScale(PMONITOR->m_scale);
+
     if (g_pSessionLockManager->isSessionLocked() || g_pSessionLockManager->forcesOpaqueLock()) {
         if (std::exchange(m_entered, false))
             m_resource->sendLeave();
@@ -350,13 +363,13 @@ void CImageCopyCaptureCursorSession::sendCursorEvents() {
     if (!overlaps)
         return;
 
-    Vector2D pos = Pointer::mgr()->untransformedPosition() - sourceBox.pos();
+    Vector2D pos = ((Pointer::mgr()->untransformedPosition() - sourceBox.pos()) * PMONITOR->m_scale).round();
     if (pos != m_pos) {
         m_pos = pos;
         m_resource->sendPosition(m_pos.x, m_pos.y);
     }
 
-    Vector2D hotspot = Pointer::mgr()->hotspot();
+    Vector2D hotspot = (Pointer::mgr()->hotspot() * PMONITOR->m_scale).round();
     if (hotspot != m_hotspot) {
         m_hotspot = hotspot;
         m_resource->sendHotspot(m_hotspot.x, m_hotspot.y);
