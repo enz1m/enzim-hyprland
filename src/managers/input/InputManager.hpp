@@ -290,6 +290,7 @@ class CInputManager {
     bool m_focusHeldByButtons   = false;
     bool m_refocusHeldByButtons = false;
 
+    friend class CMiddleClickPaste;
     friend class CXWM;
 
     struct SHeldPointerButton {

@@ -143,6 +143,12 @@ class CXWM {
     void               cancelXDragForPointer(SP<IPointer> pointer);
     void               cancelXDrag();
     void               updateWorkArea(int x, int y, int w, int h);
+    // Identifies the X11 client that owns a window; zero when the surface is not an X11 window.
+    uint32_t clientOf(xcb_window_t window);
+    uint32_t clientOf(SP<CWLSurfaceResource> surface);
+    // Offers the primary selection to X11 although nothing is selected.
+    void claimPrimarySelection();
+    void releasePrimarySelection();
 
   private:
     void setCursor(unsigned char* pixData, uint32_t stride, const Vector2D& size, const Vector2D& hotspot);

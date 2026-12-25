@@ -19,6 +19,7 @@
 #include "managers/TokenManager.hpp"
 #include "pointer/PointerManager.hpp"
 #include "managers/SeatManager.hpp"
+#include "managers/MiddleClickPaste.hpp"
 #include "protocols/XDGActivation.hpp"
 #include "managers/VersionKeeperManager.hpp"
 #include "managers/DonationNagManager.hpp"
@@ -650,6 +651,7 @@ void CCompositor::cleanup() {
     ErrorOverlay::overlay().reset();
     g_pXWaylandManager.reset();
     Pointer::mgr().reset();
+    g_pMiddleClickPaste.reset();
     g_pSeatManager.reset();
     IPC::Socket1::sock().reset();
     g_pEventLoopManager.reset();
@@ -729,6 +731,7 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 
             LOG(Log::DEBUG, "Creating the SeatManager!");
             g_pSeatManager = makeUnique<CSeatManager>();
+            g_pMiddleClickPaste = makeUnique<CMiddleClickPaste>();
 
             LOG(Log::DEBUG, "Creating the SessionLockManager!");
             g_pSessionLockManager = makeUnique<CSessionLockManager>();

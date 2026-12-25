@@ -39,6 +39,9 @@ class CTextInput {
 
     SP<CWLSurfaceResource> focusedSurface();
     bool                   onLockSurface() const;
+    // Whether the enabled field says that it holds a password or another secret.
+    bool isSecret();
+    bool hasSelection();
 
   private:
     void                   setFocusedSurface(SP<CWLSurfaceResource> pSurface);

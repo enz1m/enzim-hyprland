@@ -1,5 +1,6 @@
 #include "SeatManager.hpp"
 #include "ClipboardPersistence.hpp"
+#include "MiddleClickPaste.hpp"
 #include "SessionLockManager.hpp"
 #include "../config/ConfigValue.hpp"
 #include "../event/EventBus.hpp"
@@ -516,6 +517,11 @@ void CSeatManager::sendPointerButton(uint32_t timeMs, uint32_t key, wl_pointer_b
 void CSeatManager::sendPointerButton(uint32_t timeMs, uint32_t key, wl_pointer_button_state state_, bool userPress) {
     if (!m_state.pointerFocusResource || !allowsSeatInput(m_state.pointerFocus.lock()) || (PROTO::data && PROTO::data->dndActive()))
         return;
+
+    if (key == BTN_MIDDLE && userPress && state_ == WL_POINTER_BUTTON_STATE_PRESSED)
+        g_pMiddleClickPaste->pressed(m_state.pointerFocusResource->client(), m_lastLocalCoords);
+    else if (key == BTN_MIDDLE && state_ == WL_POINTER_BUTTON_STATE_RELEASED)
+        g_pMiddleClickPaste->released();
 
     for (auto const& s : m_seatResources) {
         if (s->resource->client() != m_state.pointerFocusResource->client())

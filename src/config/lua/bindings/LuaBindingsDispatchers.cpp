@@ -13,6 +13,7 @@
 #include "../../../workspace/WorkspaceUtils.hpp"
 #include "../../../desktop/rule/windowRule/WindowRule.hpp"
 #include "../../../keybinds/Resolver.hpp"
+#include "../../../managers/MiddleClickPaste.hpp"
 #include "config/shared/actions/ConfigActions.hpp"
 
 using namespace Config;
@@ -321,6 +322,22 @@ static int hlDpms(lua_State* L) {
     else
         lua_pushnil(L);
     lua_pushcclosure(L, dsp_dpms, 2);
+    return 1;
+}
+
+static int dsp_middleClickPaste(lua_State* L) {
+    if (!g_pMiddleClickPaste->answer(sc<uint32_t>(lua_tointeger(L, lua_upvalueindex(1))), lua_toboolean(L, lua_upvalueindex(2))))
+        return Internal::dispatcherError(L, "middle_click_paste: this click is no longer waiting for an answer", CA::eActionErrorLevel::INFO, CA::eActionErrorCode::INVALID_STATE);
+    return Internal::checkResult(L, {});
+}
+
+static int hlMiddleClickPaste(lua_State* L) {
+    if (!lua_isinteger(L, 1) || !lua_isboolean(L, 2))
+        return Internal::configError(L, "middle_click_paste: expected an event id and whether it was handled");
+
+    lua_pushvalue(L, 1);
+    lua_pushvalue(L, 2);
+    lua_pushcclosure(L, dsp_middleClickPaste, 2);
     return 1;
 }
 
@@ -1377,6 +1394,7 @@ void Internal::registerDispatcherBindings(lua_State* L) {
         Internal::setFn(L, "layout", hlLayout);
         Internal::setFn(L, "dpms", hlDpms);
         Internal::setFn(L, "event", hlEvent);
+        Internal::setFn(L, "middle_click_paste", hlMiddleClickPaste);
         Internal::setFn(L, "global", hlGlobal);
         Internal::setFn(L, "force_renderer_reload", hlForceRendererReload);
         Internal::setFn(L, "force_idle", hlForceIdle);

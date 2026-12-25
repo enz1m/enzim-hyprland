@@ -361,3 +361,23 @@ bool CTextInput::isEnabled() {
 SP<CTextInputV3> CTextInput::writingInput() {
     return isV3() && isEnabled() && !onLockSurface() ? m_v3Input.lock() : nullptr;
 }
+
+bool CTextInput::isSecret() {
+    if (!isEnabled())
+        return false;
+    if (isV3()) {
+        const auto& TYPE = m_v3Input->m_current.contentType;
+        return TYPE.purpose == ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD || TYPE.purpose == ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN ||
+            (TYPE.hint & (ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT | ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA));
+    }
+    const auto& TYPE = m_v1Input->m_pendingContentType;
+    return TYPE.purpose == ZWP_TEXT_INPUT_V1_CONTENT_PURPOSE_PASSWORD || (TYPE.hint & (ZWP_TEXT_INPUT_V1_CONTENT_HINT_HIDDEN_TEXT | ZWP_TEXT_INPUT_V1_CONTENT_HINT_SENSITIVE_DATA));
+}
+
+bool CTextInput::hasSelection() {
+    if (!isEnabled())
+        return false;
+    if (isV3())
+        return m_v3Input->m_current.surrounding.cursor != m_v3Input->m_current.surrounding.anchor;
+    return m_v1Input->m_pendingSurrounding.cursor != m_v1Input->m_pendingSurrounding.anchor;
+}

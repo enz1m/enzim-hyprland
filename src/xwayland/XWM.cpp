@@ -17,6 +17,7 @@
 #include "../protocols/core/Seat.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../managers/SeatManager.hpp"
+#include "../managers/MiddleClickPaste.hpp"
 #include "../managers/SessionLockManager.hpp"
 #include "../helpers/env/Env.hpp"
 #include "../protocols/XWaylandShell.hpp"
@@ -810,6 +811,27 @@ SXSelection* CXWM::getSelection(xcb_atom_t atom) {
     return nullptr;
 }
 
+uint32_t CXWM::clientOf(xcb_window_t window) {
+    return window & ~xcb_get_setup(getConnection())->resource_id_mask;
+}
+
+uint32_t CXWM::clientOf(SP<CWLSurfaceResource> surface) {
+    const auto WINDOW = windowForWayland(surface);
+    return WINDOW ? clientOf(WINDOW->m_xID) : 0;
+}
+
+void CXWM::claimPrimarySelection() {
+    // An X11 app can own it without the compositor having taken it over.
+    if (m_primarySelection.owner != XCB_WINDOW_NONE && m_primarySelection.owner != m_primarySelection.window)
+        return;
+    xcb_set_selection_owner(getConnection(), m_primarySelection.window, HYPRATOMS["PRIMARY"], XCB_TIME_CURRENT_TIME);
+    xcb_flush(getConnection());
+}
+
+void CXWM::releasePrimarySelection() {
+    m_primarySelection.onSelection();
+}
+
 void CXWM::handleSelectionRequest(xcb_selection_request_event_t* e) {
     LOG(Log::TRACE, "[xwm] Selection request for {} prop {} target {} time {} requestor {} selection {}", e->selection, e->property, e->target, e->time, e->requestor,
         e->selection);
@@ -847,6 +869,8 @@ void CXWM::handleSelectionRequest(xcb_selection_request_event_t* e) {
         std::vector<std::string> mimes;
         if (sel == &m_clipboard && g_pSeatManager->m_selection.currentSelection)
             mimes = g_pSeatManager->m_selection.currentSelection->mimes();
+        else if (const auto HELD = sel == &m_primarySelection ? g_pMiddleClickPaste->heldForX11(e->requestor) : nullptr)
+            mimes = HELD->mimes();
         else if (sel == &m_primarySelection && g_pSeatManager->m_selection.currentPrimarySelection)
             mimes = g_pSeatManager->m_selection.currentPrimarySelection->mimes();
         else if (sel == &m_dndSelection) {
@@ -1596,7 +1620,9 @@ static int readDataSource(int fd, uint32_t mask, void* data) {
 
 bool SXSelection::sendData(xcb_selection_request_event_t* e, std::string mime) {
     WP<IDataSource> selection;
-    if (this == &g_pXWayland->m_wm->m_clipboard)
+    if (const auto HELD = this == &g_pXWayland->m_wm->m_primarySelection ? g_pMiddleClickPaste->heldForX11(e->requestor) : nullptr)
+        selection = HELD;
+    else if (this == &g_pXWayland->m_wm->m_clipboard)
         selection = g_pSeatManager->m_selection.currentSelection;
     else if (this == &g_pXWayland->m_wm->m_primarySelection)
         selection = g_pSeatManager->m_selection.currentPrimarySelection;

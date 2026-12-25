@@ -107,6 +107,7 @@ class CPrimarySelectionProtocol : public IWaylandProtocol {
     void sendSelectionToDevice(SP<CPrimarySelectionDevice> dev, SP<IDataSource> sel);
     void onKeyboardFocus();
 
+    friend class CMiddleClickPaste;
     friend class CPrimarySelectionManager;
     friend class CPrimarySelectionDevice;
     friend class CPrimarySelectionSource;
