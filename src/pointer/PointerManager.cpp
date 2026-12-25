@@ -14,6 +14,7 @@
 #include "debug/log/Logger.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../render/pass/ClearPassElement.hpp"
+#include "../render/pass/MonitorCopyPassElement.hpp"
 #include "../render/pass/TexPassElement.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../render/Renderer.hpp"
@@ -685,15 +686,14 @@ void CPointerManager::renderSoftwareCursorsFor(PHLMONITOR pMonitor, const Time::
     auto state = stateFor(pMonitor);
 
     if (!state->hardwareFailed && state->softwareLocks == 0 && !screencopy) {
+        pMonitor->resources()->m_mirrorHasCursor = false;
         if (m_currentCursorImage.surface)
             m_currentCursorImage.surface->resource()->frame(now);
         return;
     }
 
-    // don't render cursor on screencopy if using sw cursors
-    // otherwise we draw the cursor again for screencopy when using sw cursors
-    // unless this is toplevel capture and we *actually* have to force render cursors
-    if (screencopy && !forceRender && (state->hardwareFailed || state->softwareLocks != 0))
+    // the copy of the monitor can already contain the software cursor
+    if (screencopy && !forceRender && pMonitor->resources()->m_mirrorHasCursor)
         return;
 
     auto box = state->box.copy();
@@ -720,6 +720,13 @@ void CPointerManager::renderSoftwareCursorsFor(PHLMONITOR pMonitor, const Time::
     CTexPassElement::SRenderData data;
     data.tex = texture;
     data.box = box.round();
+
+    if (!screencopy && pMonitor->needsACopyFB()) {
+        // zoom and the fade to black apply to the finished picture, cursor included
+        pMonitor->resources()->m_mirrorHasCursor = g_pHyprRenderer->m_renderData.mouseZoomFactor != 1.F || pMonitor->m_dpmsBlackOpacity->value() != 0.F;
+        if (!pMonitor->resources()->m_mirrorHasCursor)
+            g_pHyprRenderer->m_renderPass.add(makeUnique<CMonitorCopyPassElement>());
+    }
 
     g_pHyprRenderer->m_renderPass.add(makeUnique<CTexPassElement>(std::move(data)));
 

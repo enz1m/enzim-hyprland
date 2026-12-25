@@ -29,6 +29,8 @@ namespace Monitor {
         SP<Render::ITexture>     getMirrorTexture();
         void                     refreshBlurFB();
         SP<Render::ITexture>     m_mirrorTex;
+        bool                     m_mirrorCopied    = false; // already copied in the current frame
+        bool                     m_mirrorHasCursor = false;
 
         SP<Render::ITexture>     m_stencilTex; // TODO fix blur ignore alpha and remove
         SP<Render::IFramebuffer> m_blurFB;

@@ -2147,6 +2147,17 @@ void IHyprRenderer::renderMirrored() {
     data.box = monbox;
 
     m_renderPass.add(makeUnique<CTexPassElement>(std::move(data)));
+
+    const auto CURSOR = Pointer::mgr()->hasCursor() && shouldRenderCursor() ? Pointer::mgr()->getCurrentCursorTexture() : nullptr;
+    if (!CURSOR || mirrored->resources()->m_mirrorHasCursor)
+        return;
+
+    CTexPassElement::SRenderData cursor;
+    cursor.tex     = CURSOR;
+    cursor.box     = Pointer::mgr()->getCursorBoxLogicalForMonitor(mirrored.lock()).scale(mirrored->m_scale * scale).translate(monbox.pos()).round();
+    cursor.clipBox = monbox;
+
+    m_renderPass.add(makeUnique<CTexPassElement>(std::move(cursor)));
 }
 
 static void setWallpaperCoverage(PHLMONITOR monitor, bool covered) {

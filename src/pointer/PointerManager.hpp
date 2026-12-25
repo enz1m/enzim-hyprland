@@ -96,6 +96,9 @@ namespace Pointer {
 
         const SCursorImage&  currentCursorImage();
         SP<Render::ITexture> getCurrentCursorTexture();
+        bool                 hasCursor();
+        // logical coordinates, relative to the monitor
+        CBox getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor);
 
         struct {
             CSignalT<> cursorChanged;
@@ -108,7 +111,6 @@ namespace Pointer {
         void updateCursorBackend();
         void onCursorMoved();
         void applyPendingTransformerMutations();
-        bool hasCursor();
         void damageIfSoftware();
 
         // closest valid point to a given one
@@ -116,8 +118,6 @@ namespace Pointer {
 
         // returns the thing in device coordinates. Is NOT offset by the hotspot, relies on set_cursor with hotspot.
         Vector2D getCursorPosForMonitor(PHLMONITOR pMonitor);
-        // returns the thing in logical coordinates of the monitor
-        CBox     getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor);
 
         Vector2D transformedHotspot(PHLMONITOR pMonitor);
 

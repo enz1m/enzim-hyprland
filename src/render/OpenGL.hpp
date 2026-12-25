@@ -244,6 +244,7 @@ namespace Render::GL {
 
         void                                      destroyMonitorResources(PHLMONITORREF);
 
+        void                                      copyForMirror(const CBox&);
         bool                                      saveBufferForMirror(const CBox&);
 
         void                                      applyScreenShader(const std::string& path);

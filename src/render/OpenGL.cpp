@@ -831,12 +831,9 @@ void CHyprOpenGLImpl::end() {
 
             // copy the damaged areas into the mirror buffer
             // we can't use the offloadFB for mirroring / ss, as it contains artifacts from blurring
-            if UNLIKELY (g_pHyprRenderer->m_renderData.pMonitor->needsACopyFB() && !m_fakeFrame) {
-                if (saveBufferForMirror(monbox))
-                    g_pHyprRenderer->m_renderData.pMonitor->resources()->markMirrorFBUpdated();
-                else
-                    g_pHyprRenderer->m_renderData.pMonitor->resources()->invalidateMirrorFB();
-            }
+            const bool COPIED = std::exchange(g_pHyprRenderer->m_renderData.pMonitor->resources()->m_mirrorCopied, false);
+            if UNLIKELY (g_pHyprRenderer->m_renderData.pMonitor->needsACopyFB() && !m_fakeFrame && !COPIED)
+                copyForMirror(monbox);
 
             blend(false);
 
@@ -2405,6 +2402,17 @@ void CHyprOpenGLImpl::renderInnerGlow(const CBox& box, int round, float rounding
     }
 
     glBindVertexArray(0);
+}
+
+void CHyprOpenGLImpl::copyForMirror(const CBox& box) {
+    const auto& RESOURCES = g_pHyprRenderer->m_renderData.pMonitor->resources();
+
+    if (saveBufferForMirror(box))
+        RESOURCES->markMirrorFBUpdated();
+    else
+        RESOURCES->invalidateMirrorFB();
+
+    RESOURCES->m_mirrorCopied = true;
 }
 
 bool CHyprOpenGLImpl::saveBufferForMirror(const CBox& box) {
