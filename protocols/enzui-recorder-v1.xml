@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="enzui_recorder_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+  <interface name="enzui_recorder_v1" version="1">
+    <description summary="clicks and scrolls of the screen recorder's own recording">
+      Only the verified screen recorder can bind this interface. Bind once per
+      recording and announce its portal session before asking for a source.
+
+      Presses and scrolls follow while the portal shares that session with the
+      person's consent. They cover the shared source alone. Nothing is sent for
+      the lock screen, questions for passwords and permissions, on-screen
+      keyboards and windows that captures leave out, or while a password is
+      being entered. Events come a moment late, so that a press into a password
+      field can be left out as well. Their times are those of the input.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <request name="announce">
+      <description summary="name the portal session of this recording">
+        Takes effect once per object.
+      </description>
+      <arg name="session" type="string" summary="object path of the portal session"/>
+    </request>
+    <request name="hold">
+      <description summary="stop or continue during a pause of the recording"/>
+      <arg name="held" type="uint"/>
+    </request>
+    <event name="press">
+      <arg name="tv_sec_hi" type="uint" summary="monotonic time"/>
+      <arg name="tv_sec_lo" type="uint"/>
+      <arg name="tv_nsec" type="uint"/>
+      <arg name="x" type="int" summary="pixels of the shared picture"/>
+      <arg name="y" type="int"/>
+      <arg name="button" type="uint"/>
+    </event>
+    <event name="scroll">
+      <arg name="tv_sec_hi" type="uint" summary="monotonic time"/>
+      <arg name="tv_sec_lo" type="uint"/>
+      <arg name="tv_nsec" type="uint"/>
+      <arg name="x" type="int" summary="pixels of the shared picture"/>
+      <arg name="y" type="int"/>
+      <arg name="dx" type="fixed"/>
+      <arg name="dy" type="fixed"/>
+    </event>
+  </interface>
+</protocol>

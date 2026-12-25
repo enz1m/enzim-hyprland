@@ -25,6 +25,7 @@
 #include "../protocols/SessionLock.hpp"
 #include "../protocols/InputMethodV2.hpp"
 #include "../protocols/EnzuiLockFocus.hpp"
+#include "../protocols/EnzuiRecorder.hpp"
 #include "../protocols/EnzuiTextCommit.hpp"
 #include "enzui-assistant-input-v1.hpp"
 #include "../protocols/VirtualKeyboard.hpp"
@@ -214,6 +215,8 @@ CProtocolManager::CProtocolManager() {
     PROTO::ime                 = makeUnique<CInputMethodV2Protocol>(&zwp_input_method_manager_v2_interface, 1, "IMEv2");
     assistantInputProtocol     = makeUnique<CEnzuiAssistantInputProtocol>(&enzui_assistant_input_v1_interface, 2, "EnzuiAssistantInput");
     PROTO::enzuiTextCommit     = makeUnique<CEnzuiTextCommitProtocol>(&enzui_text_commit_v1_interface, 1, "EnzuiTextCommit");
+    PROTO::enzuiRecorder        = makeUnique<CEnzuiRecorderProtocol>(&enzui_recorder_v1_interface, 1, "EnzuiRecorder");
+    PROTO::enzuiRecorderConsent = makeUnique<CEnzuiRecorderConsentProtocol>(&enzui_recorder_consent_v1_interface, 1, "EnzuiRecorderConsent");
     PROTO::virtualKeyboard     = makeUnique<CVirtualKeyboardProtocol>(&zwp_virtual_keyboard_manager_v1_interface, 1, "VirtualKeyboard");
     PROTO::virtualPointer      = makeUnique<CVirtualPointerProtocol>(&zwlr_virtual_pointer_manager_v1_interface, 2, "VirtualPointer");
     PROTO::outputManagement    = makeUnique<COutputManagementProtocol>(&zwlr_output_manager_v1_interface, 4, "OutputManagement");
@@ -327,6 +330,8 @@ CProtocolManager::~CProtocolManager() {
     PROTO::ime.reset();
     assistantInputProtocol.reset();
     PROTO::enzuiTextCommit.reset();
+    PROTO::enzuiRecorderConsent.reset();
+    PROTO::enzuiRecorder.reset();
     PROTO::virtualKeyboard.reset();
     PROTO::virtualPointer.reset();
     PROTO::outputManagement.reset();
@@ -455,6 +460,13 @@ bool CProtocolManager::isGlobalPrivileged(const wl_global* global) {
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <sys/sysmacros.h>
+#include <linux/netlink.h>
+#include <linux/openat2.h>
+#include <linux/rtnetlink.h>
+#include <linux/sock_diag.h>
+#include <linux/unix_diag.h>
+#include <sched.h>
 #include <hyprutils/os/FileDescriptor.hpp>
 #ifdef USES_SYSTEMD
 #include <systemd/sd-bus.h>
@@ -982,6 +994,157 @@ namespace EnzuiAdmission {
         return owner.pid > 0 && readProc(owner.pid, proc) && !injected(owner.pid) && exeInList(owner.pid, "ENZUI_RECORDER_EXES") && unchanged(owner, proc);
     }
 
+    // Reads only what the kernel already holds in memory, so a file system that does not answer cannot stall the desktop.
+    static bool cachedFile(int root, const std::string& path, struct statx& file) {
+        open_how how{};
+        how.flags   = O_PATH | O_CLOEXEC;
+        how.resolve = RESOLVE_CACHED | RESOLVE_IN_ROOT | RESOLVE_NO_SYMLINKS;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            const CFileDescriptor FOUND{sc<int>(syscall(SYS_openat2, root, path.c_str(), &how, sizeof(how)))};
+            if (FOUND.isValid())
+                return !statx(FOUND.get(), "", AT_EMPTY_PATH | AT_STATX_DONT_SYNC, STATX_BASIC_STATS, &file) && S_ISREG(file.stx_mode);
+            if (errno != EAGAIN)
+                return false;
+        }
+        return false;
+    }
+
+    // Plugins and libraries from places that ordinary programs can write to would act as the recorder.
+    static bool runsOnlySystemCode(pid_t pid) {
+        const auto            PROC = "/proc/" + std::to_string(pid);
+        const CFileDescriptor ROOT{open((PROC + "/root").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC)};
+        std::ifstream         status(PROC + "/status"), maps(PROC + "/maps");
+        std::string           line, volume;
+        bool                  untraced = false;
+        while (std::getline(status, line)) {
+            if (line.starts_with("TracerPid:"))
+                untraced = line.find_first_not_of(" \t", 10) == line.size() - 1 && line.back() == '0';
+        }
+
+        struct stat image{};
+        if (!untraced || !ROOT.isValid() || stat((PROC + "/exe").c_str(), &image) != 0)
+            return false;
+
+        struct SMapping {
+            std::string permissions, device, path;
+            ino_t       ino = 0;
+        };
+        std::vector<SMapping> mappings;
+        while (std::getline(maps, line)) {
+            std::istringstream fields(line);
+            std::string        range, offset;
+            SMapping           mapping;
+            fields >> range >> mapping.permissions >> offset >> mapping.device >> mapping.ino >> std::ws;
+            std::getline(fields, mapping.path);
+            if (volume.empty() && mapping.ino == image.st_ino)
+                volume = mapping.device;
+            mappings.emplace_back(std::move(mapping));
+        }
+
+        for (const auto& [permissions, device, path, ino] : mappings) {
+            if (permissions.size() < 4 || permissions[2] != 'x' || !path.starts_with('/'))
+                continue;
+            // Code generators share a nameless file with themselves. The loader maps libraries privately.
+            if (permissions[3] == 's' && (path.starts_with("/memfd:") || path.ends_with(" (deleted)")))
+                continue;
+            // Mounts that a person can make report any owner they like.
+            struct statx file{};
+            if (device != volume || !cachedFile(ROOT.get(), path, file) || makedev(file.stx_dev_major, file.stx_dev_minor) != image.st_dev || file.stx_ino != ino ||
+                file.stx_uid != 0 || (file.stx_mode & (S_IWGRP | S_IWOTH))) {
+                LOG(Log::DEBUG, "enzUI admission: the recorder runs {}, which is no system file", path);
+                return false;
+            }
+        }
+        return !volume.empty();
+    }
+
+    // Sockets are only listed inside the network namespace of the program that connected. Runs in a forked child.
+    static uint32_t otherEnd(int process, uint32_t socketInode) {
+        setns(process, CLONE_NEWUSER | CLONE_NEWNET);
+        const int NETLINK = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_SOCK_DIAG);
+        struct {
+            nlmsghdr      header;
+            unix_diag_req body;
+        } request{};
+        request.header.nlmsg_len     = sizeof(request);
+        request.header.nlmsg_type    = SOCK_DIAG_BY_FAMILY;
+        request.header.nlmsg_flags   = NLM_F_REQUEST;
+        request.body.sdiag_family    = AF_UNIX;
+        request.body.udiag_states    = ~0U;
+        request.body.udiag_ino       = socketInode;
+        request.body.udiag_show      = UDIAG_SHOW_PEER;
+        request.body.udiag_cookie[0] = request.body.udiag_cookie[1] = ~0U;
+        alignas(nlmsghdr) std::array<char, 4096> answer;
+        if (NETLINK < 0 || send(NETLINK, &request, sizeof(request), 0) != sizeof(request))
+            return 0;
+        const auto  SIZE   = recv(NETLINK, answer.data(), answer.size(), 0);
+        const auto* header = rc<const nlmsghdr*>(answer.data());
+        if (SIZE <= 0 || !NLMSG_OK(header, SIZE) || header->nlmsg_type != SOCK_DIAG_BY_FAMILY || header->nlmsg_len < NLMSG_LENGTH(sizeof(unix_diag_msg)))
+            return 0;
+        const auto* message = sc<const unix_diag_msg*>(NLMSG_DATA(header));
+        int         left    = header->nlmsg_len - NLMSG_LENGTH(sizeof(*message));
+        for (const auto* field = rc<const rtattr*>(message + 1); RTA_OK(field, left); field = RTA_NEXT(field, left)) {
+            if (field->rta_type == UNIX_DIAG_PEER)
+                return *sc<const uint32_t*>(RTA_DATA(field));
+        }
+        return 0;
+    }
+
+    // The kernel names whoever connected, even after that program became another one and left the connection with a child.
+    // Descriptors that close on exec can only have been opened by the program that runs now.
+    static bool openedConnection(const wl_client* client, const SPeer& owner) {
+        const auto    PROC = "/proc/" + std::to_string(owner.pid);
+        std::ifstream environment(PROC + "/environ");
+        std::string   entry;
+        while (std::getline(environment, entry, '\0')) {
+            if (entry.starts_with("WAYLAND_SOCKET="))
+                return false;
+        }
+
+        struct stat connection{};
+        int         ends[2];
+        if (!environment.eof() || fstat(wl_client_get_fd(const_cast<wl_client*>(client)), &connection) || pipe2(ends, O_CLOEXEC))
+            return false;
+        const CFileDescriptor RESULT{ends[0]};
+        CFileDescriptor       answer{ends[1]};
+        const auto            CHILD = fork();
+        if (CHILD == 0) {
+            const auto OTHER = otherEnd(owner.handle.get(), connection.st_ino);
+            _exit(write(answer.get(), &OTHER, sizeof(OTHER)) != sizeof(OTHER));
+        }
+        answer.reset();
+        uint32_t other = 0;
+        if (CHILD < 0)
+            return false;
+        const bool ANSWERED = TEMP_FAILURE_RETRY(read(RESULT.get(), &other, sizeof(other))) == sizeof(other);
+        if (!ANSWERED || other == 0)
+            return false;
+
+        const auto      WANTED = "socket:[" + std::to_string(other) + "]";
+        bool            found  = false;
+        std::error_code error;
+        for (std::filesystem::directory_iterator entries(PROC + "/fd", error), end; !error && entries != end; entries.increment(error)) {
+            std::error_code gone;
+            if (std::filesystem::read_symlink(entries->path(), gone) != WANTED)
+                continue;
+            std::ifstream info(PROC + "/fdinfo/" + entries->path().filename().string());
+            std::string   name, flags;
+            while (info >> name && name != "flags:")
+                info.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            if (!(info >> flags) || !(std::strtoul(flags.c_str(), nullptr, 8) & O_CLOEXEC))
+                return false;
+            found = true;
+        }
+        return found && !error;
+    }
+
+    static bool sharingPortal(const wl_client* client) {
+        auto  owner = peer(wl_client_get_fd(const_cast<wl_client*>(client)));
+        SProc proc;
+        return owner.pid > 0 && readProc(owner.pid, proc) && exeInList(owner.pid, "ENZUI_PORTAL_EXES") && !injected(owner.pid) && portalOnSessionBus(owner.pid) &&
+            unchanged(owner, proc);
+    }
+
     static constexpr size_t WRITING_SELECTION_LIMIT = 4096;
     static constexpr size_t WRITING_RESULT_LIMIT    = 8192;
 
@@ -1365,7 +1528,20 @@ bool enzuiAllowsVirtualKeyboardEvents(const wl_client* client) {
     return IME && IME->grabClient() == client;
 }
 
+bool enzuiAllowsRecorder(const wl_client* client, bool known) {
+    if (!EnzuiAdmission::enforcing() || !EnzuiAdmission::recorder(client))
+        return false;
+    const auto OWNER = EnzuiAdmission::peer(wl_client_get_fd(const_cast<wl_client*>(client)));
+    return OWNER.pid > 0 && EnzuiAdmission::runsOnlySystemCode(OWNER.pid) && (known || EnzuiAdmission::openedConnection(client, OWNER)) &&
+        EnzuiAdmission::pidfdAlive(OWNER.handle.get());
+}
+
 bool enzuiAllowsGlobal(const wl_client* client, const wl_global* global) {
+    const auto* INTERFACE = wl_global_get_interface(global);
+    if (INTERFACE == &enzui_recorder_v1_interface)
+        return enzuiAllowsRecorder(client, false);
+    if (INTERFACE == &enzui_recorder_consent_v1_interface)
+        return EnzuiAdmission::enforcing() && EnzuiAdmission::sharingPortal(client);
     if (wl_global_get_interface(global) == &enzui_assistant_input_v1_interface) {
         EnzuiAdmission::decide(client);
         return EnzuiAdmission::portalInputClient(client);

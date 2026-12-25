@@ -31,6 +31,7 @@
 #include "../../protocols/core/Seat.hpp"
 #include "../../protocols/core/DataDevice.hpp"
 #include "../../protocols/core/Compositor.hpp"
+#include "../../protocols/EnzuiRecorder.hpp"
 #include "../../protocols/InputCapture.hpp"
 #include "../../protocols/XDGActivation.hpp"
 
@@ -839,6 +840,9 @@ void CInputManager::onMouseButton(IPointer::SButtonEvent e, SP<IPointer> mouse) 
     }
 #endif
 
+    if (e.state == WL_POINTER_BUTTON_STATE_PRESSED && m_clickBehavior == CLICKMODE_DEFAULT)
+        PROTO::enzuiRecorder->press(e.button);
+
     switch (m_clickBehavior) {
         case CLICKMODE_DEFAULT: processMouseDownNormal(e, mouse); break;
         case CLICKMODE_KILL: processMouseDownKill(e); break;
@@ -1097,6 +1101,8 @@ void CInputManager::onMouseWheel(IPointer::SAxisEvent e, SP<IPointer> pointer) {
 
     if (!passEvent)
         return;
+
+    PROTO::enzuiRecorder->scroll(e.axis, e.delta);
 
     if (!m_lastFocusOnLS) {
         const auto MOUSECOORDS = g_pInputManager->getMouseCoordsInternal();

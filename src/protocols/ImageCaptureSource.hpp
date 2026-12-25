@@ -18,6 +18,8 @@ class CImageCaptureSource {
     std::string             getName();
     std::string             getTypeName();
     CBox                    logicalBox();
+    PHLMONITOR              monitor();
+    PHLWINDOW               window();
 
     WP<CImageCaptureSource> m_self;
 

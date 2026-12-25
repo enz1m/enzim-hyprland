@@ -52,6 +52,14 @@ CBox CImageCaptureSource::logicalBox() {
     return CBox();
 }
 
+PHLMONITOR CImageCaptureSource::monitor() {
+    return m_monitor.lock();
+}
+
+PHLWINDOW CImageCaptureSource::window() {
+    return m_window.lock();
+}
+
 COutputImageCaptureSourceProtocol::COutputImageCaptureSourceProtocol(const wl_interface* iface, const int& ver, const std::string& name) : IWaylandProtocol(iface, ver, name) {
     ;
 }

@@ -1,4 +1,5 @@
 #include "ImageCopyCapture.hpp"
+#include "EnzuiRecorder.hpp"
 #include "../managers/screenshare/ScreenshareManager.hpp"
 #include "../managers/SessionLockManager.hpp"
 #include "../managers/permissions/DynamicPermissionManager.hpp"
@@ -349,7 +350,7 @@ void CImageCopyCaptureCursorSession::sendCursorEvents() {
         return;
 
     CBox sourceBox = m_source->logicalBox();
-    bool overlaps  = Pointer::mgr()->getCursorBoxGlobal().overlaps(sourceBox);
+    bool overlaps  = Pointer::mgr()->getCursorBoxGlobal().overlaps(sourceBox) && enzuiPointerPlace().kind != ENZUI_POINTER_PRIVATE;
 
     if (m_entered && !overlaps) {
         m_entered = false;

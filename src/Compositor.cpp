@@ -46,6 +46,7 @@
 #include "helpers/fs/FsUtils.hpp"
 #include "helpers/env/Env.hpp"
 #include "protocols/SecurityContext.hpp"
+#include "enzui-recorder-v1.hpp"
 #include "protocols/ColorManagement.hpp"
 #include "render/Renderer.hpp"
 #include "xwayland/XWayland.hpp"
@@ -272,7 +273,8 @@ bool enzuiAllowsGlobal(const wl_client* client, const wl_global* global);
 void enzuiRegisterAdmissionCommand();
 
 static bool filterGlobals(const wl_client* client, const wl_global* global, void* data) {
-    if (!PROTO::securityContext->isClientSandboxed(client))
+    // The recorder is a sandboxed app, but the only one that may see its interface.
+    if (!PROTO::securityContext->isClientSandboxed(client) || wl_global_get_interface(global) == &enzui_recorder_v1_interface)
         return enzuiAllowsGlobal(client, global);
 
     return !g_pProtocolManager || !g_pProtocolManager->isGlobalPrivileged(global);
