@@ -3,6 +3,7 @@
 #include "../SeatManager.hpp"
 #include "../permissions/DynamicPermissionManager.hpp"
 #include "../../protocols/ColorManagement.hpp"
+#include "../../protocols/EnzuiRecorder.hpp"
 #include "../../Compositor.hpp"
 #include "../../render/Renderer.hpp"
 #include "../../render/decorations/CHyprTitleBarDecoration.hpp"
@@ -371,7 +372,8 @@ void CScreenshareFrame::renderWindow() {
     if (!box.has_value() || box->intersection(m_session->m_window->getFullWindowBoundingBox()).empty())
         return;
 
-    if (Desktop::focusState()->window() != m_session->m_window)
+    // Another window may cover the shared one, which the picture doesn't show.
+    if (Desktop::focusState()->window() != m_session->m_window || enzuiPointerPlace().window != m_session->m_window)
         return;
 
     CRegion fakeDamage = {0, 0, INT16_MAX, INT16_MAX};
