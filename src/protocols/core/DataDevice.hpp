@@ -25,6 +25,7 @@ class CWLDataDeviceManagerResource;
 class CWLDataSourceResource;
 class CWLDataOfferResource;
 
+class CEventLoopTimer;
 class CWLSurfaceResource;
 
 class CWLDataOfferResource : public IDataOffer {
@@ -190,6 +191,7 @@ class CWLDataDeviceProtocol : public IWaylandProtocol {
         WP<CWLSurfaceResource>  dndSurface;
         WP<CWLSurfaceResource>  originSurface;
         std::optional<Vector2D> touchPos;
+        SP<CEventLoopTimer>     pendingDrop;
         bool                    overriddenCursor = false;
         CHyprSignalListener     dndSurfaceDestroy;
         CHyprSignalListener     dndSurfaceCommit;
@@ -197,6 +199,7 @@ class CWLDataDeviceProtocol : public IWaylandProtocol {
         // for ending a dnd
         CHyprSignalListener mouseMove;
         CHyprSignalListener mouseButton;
+        CHyprSignalListener touchDown;
         CHyprSignalListener touchUp;
         CHyprSignalListener touchMove;
         CHyprSignalListener tabletTip;

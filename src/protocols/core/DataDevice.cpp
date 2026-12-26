@@ -659,6 +659,10 @@ void CWLDataDeviceProtocol::onKeyboardFocus() {
 }
 
 void CWLDataDeviceProtocol::onDndPointerFocus() {
+    if (m_dnd.pendingDrop) {
+        abortDrag();
+        return;
+    }
     for (auto const& o : m_offers) {
         if (m_xDnd.offer == o || o->m_dropped || (o->m_source && !o->m_source->hasDnd()))
             continue;
@@ -721,6 +725,31 @@ void CWLDataDeviceProtocol::initiateDrag(WP<CWLDataSourceResource> currentSource
     });
 
     m_dnd.touchUp = Event::bus()->m_events.input.touch.up.listen([this](ITouch::SUpEvent e, Event::SCallbackInfo&) {
+        if (m_dnd.pendingDrop)
+            return;
+
+        // A final motion can enter a new surface in the same frame as the lift.
+        // Give that destination time to reply to enter before testing acceptance.
+        const auto offer = activeDragOffer();
+        if (m_dnd.touchPos && offer && !offer->canDrop()) {
+            m_dnd.touchMove.reset();
+            m_dnd.mouseButton.reset();
+            m_dnd.tabletTip.reset();
+            m_dnd.touchDown = Event::bus()->m_events.input.touch.down.listen([this](ITouch::SDownEvent, Event::SCallbackInfo&) { abortDrag(); });
+            m_dnd.pendingDrop = makeShared<CEventLoopTimer>(
+                std::chrono::milliseconds(80),
+                [this, target = WP<CWLDataOfferResource>{offer}, surface = g_pSeatManager->m_state.dndPointerFocus](SP<CEventLoopTimer> timer, void*) {
+                    if (timer != m_dnd.pendingDrop)
+                        return;
+                    if (surface && surface->m_mapped && surface == g_pSeatManager->m_state.dndPointerFocus && target && activeDragOffer() == target.lock())
+                        dropDrag();
+                    else
+                        abortDrag();
+                },
+                nullptr);
+            g_pEventLoopManager->addTimer(m_dnd.pendingDrop);
+            return;
+        }
         LOG(Log::DEBUG, "Dropping drag on touchUp");
         dropDrag();
     });
@@ -782,8 +811,12 @@ void CWLDataDeviceProtocol::updateDrag() {
     if (!local)
         return;
     m_dnd.focusedDevice = dataDeviceForClient(surface->client());
-    if (const auto device = m_dnd.focusedDevice.lock())
-        offerDragToSurface(device, m_dnd.currentSource.lock(), surface, *local);
+    if (const auto device = m_dnd.focusedDevice.lock()) {
+        const auto offer = offerDragToSurface(device, m_dnd.currentSource.lock(), surface, *local);
+        // Touch motion runs before refocus. The new destination needs that motion to accept.
+        if (offer && m_dnd.touchPos)
+            device->sendMotion(Time::millis(Time::steadyNow()), *local);
+    }
 }
 
 uint32_t CWLDataDeviceProtocol::enterXDrag(SP<IDataSource> source, SP<CWLSurfaceResource> surface, const Vector2D& local) {
@@ -868,9 +901,11 @@ void CWLDataDeviceProtocol::cleanupDndState(bool resetDevice, bool resetSource, 
     m_dnd.dndSurfaceDestroy.reset();
     m_dnd.mouseButton.reset();
     m_dnd.mouseMove.reset();
+    m_dnd.touchDown.reset();
     m_dnd.touchUp.reset();
     m_dnd.touchMove.reset();
     m_dnd.touchPos.reset();
+    m_dnd.pendingDrop.reset();
     m_dnd.tabletTip.reset();
 
     if (resetDevice)
@@ -938,6 +973,10 @@ void CWLDataDeviceProtocol::updateDragAction() {
 }
 
 void CWLDataDeviceProtocol::abortDrag() {
+    if (m_dnd.currentSource) {
+        if (const auto offer = activeDragOffer())
+            offer->m_dead = true;
+    }
     cleanupDndState(false, false, false);
 
     if (m_dnd.overriddenCursor)
