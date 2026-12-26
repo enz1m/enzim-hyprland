@@ -13,23 +13,19 @@
 #include "../event/EventBus.hpp"
 #include "../state/MonitorState.hpp"
 
-// Focusing the dock's parking workspace would reveal every minimized
-// window. Let the desktop restore just this window and its modal family,
-// using its saved workspace. Refuse activation if it stays parked.
-static bool restoreDockWindow(const PHLWINDOW& window) {
-    const auto PARKED = [&window] { return window->m_workspace && window->m_workspace->addressableName() == "special:enzui-dock-minimized"; };
-    if (!PARKED())
-        return true;
-
+// The dock restores the family on its saved workspace and selects
+// the last active dialog. Never fall back to exposing the parking
+// workspace or focusing a parent blocked by its modal child.
+static void activateDockFamily(const PHLWINDOW& window) {
     const auto MGR   = Config::Lua::mgr();
     const auto STATE = MGR ? MGR->luaStateLifetime() : nullptr;
     if (!STATE || !STATE->state)
-        return false;
+        return;
 
     auto* const L = STATE->state;
-    if (lua_getglobal(L, "enzui_dock_restore_family") != LUA_TFUNCTION) {
+    if (lua_getglobal(L, "enzui_dock_action") != LUA_TFUNCTION) {
         lua_pop(L, 1);
-        return false;
+        return;
     }
 
     const int REF = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -37,11 +33,15 @@ static bool restoreDockWindow(const PHLWINDOW& window) {
         REF,
         [&](lua_State* state) {
             Config::Lua::Objects::CLuaWindow::push(state, window);
-            return 1;
+            lua_getfield(state, -1, "address");
+            lua_getfield(state, -2, "pid");
+            lua_getfield(state, -3, "stable_id");
+            lua_remove(state, -4);
+            lua_pushliteral(state, "activate");
+            return 4;
         },
-        Config::Lua::CConfigManager::LUA_TIMEOUT_EVENT_CALLBACK_MS, "restore minimized toplevel");
+        Config::Lua::CConfigManager::LUA_TIMEOUT_EVENT_CALLBACK_MS, "activate dock family");
     luaL_unref(L, LUA_REGISTRYINDEX, REF);
-    return window->mapped() && window->m_workspace && !PARKED();
 }
 
 CForeignToplevelHandleWlr::CForeignToplevelHandleWlr(SP<CZwlrForeignToplevelHandleV1> resource_, PHLWINDOW pWindow_) : m_resource(resource_), m_window(pWindow_) {
@@ -56,8 +56,13 @@ CForeignToplevelHandleWlr::CForeignToplevelHandleWlr(SP<CZwlrForeignToplevelHand
     m_resource->setActivate([this](CZwlrForeignToplevelHandleV1* p, wl_resource* seat) {
         const auto PWINDOW = m_window.lock();
 
-        if UNLIKELY (!PWINDOW || !restoreDockWindow(PWINDOW))
+        if UNLIKELY (!PWINDOW)
             return;
+
+        if ((PWINDOW->m_workspace && PWINDOW->m_workspace->addressableName() == "special:enzui-dock-minimized") || PWINDOW->backend().traits().hasModalChild) {
+            activateDockFamily(PWINDOW);
+            return;
+        }
 
         // these requests bypass the config'd stuff cuz it's usually like
         // window switchers and shit
