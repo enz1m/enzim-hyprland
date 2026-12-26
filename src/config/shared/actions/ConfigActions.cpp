@@ -477,6 +477,10 @@ ActionResult Actions::focus(PHLWINDOW window) {
     if (!PWORKSPACE)
         return actionError("Window has no workspace", eActionErrorLevel::WARNING, eActionErrorCode::INVALID_STATE);
 
+    // Dock activation can select a dialog. Check the final target before switching workspaces.
+    if (PWORKSPACE->addressableName() == "special:enzui-dock-minimized")
+        return actionError("Window is still minimized", eActionErrorLevel::WARNING, eActionErrorCode::INVALID_STATE);
+
     updateRelativeCursorCoords();
 
     if (Desktop::focusState()->monitor() && Desktop::focusState()->monitor()->m_activeWorkspace != window->m_workspace &&
