@@ -10,7 +10,7 @@ CShortcutClient::CShortcutClient(SP<CHyprlandGlobalShortcutsManagerV1> resource_
 
     m_resource->setRegisterShortcut([this](CHyprlandGlobalShortcutsManagerV1* pMgr, uint32_t shortcut, const char* id, const char* app_id, const char* description,
                                            const char* trigger_description) {
-        if UNLIKELY (PROTO::globalShortcuts->isTaken(id, app_id)) {
+        if UNLIKELY (PROTO::globalShortcuts->isTaken(app_id, id)) {
             m_resource->error(HYPRLAND_GLOBAL_SHORTCUTS_MANAGER_V1_ERROR_ALREADY_TAKEN, "Combination is taken");
             return;
         }
