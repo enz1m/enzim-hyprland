@@ -1,5 +1,7 @@
 #include "ForeignToplevelWlr.hpp"
 #include "core/Output.hpp"
+#include "../config/lua/ConfigManager.hpp"
+#include "../config/lua/objects/LuaWindow.hpp"
 #include <algorithm>
 #include "../Compositor.hpp"
 #include "../managers/input/InputManager.hpp"
@@ -10,6 +12,37 @@
 #include "../ipc/s2/S2.hpp"
 #include "../event/EventBus.hpp"
 #include "../state/MonitorState.hpp"
+
+// Focusing the dock's parking workspace would reveal every minimized
+// window. Let the desktop restore just this window and its modal family,
+// using its saved workspace. Refuse activation if it stays parked.
+static bool restoreDockWindow(const PHLWINDOW& window) {
+    const auto PARKED = [&window] { return window->m_workspace && window->m_workspace->addressableName() == "special:enzui-dock-minimized"; };
+    if (!PARKED())
+        return true;
+
+    const auto MGR   = Config::Lua::mgr();
+    const auto STATE = MGR ? MGR->luaStateLifetime() : nullptr;
+    if (!STATE || !STATE->state)
+        return false;
+
+    auto* const L = STATE->state;
+    if (lua_getglobal(L, "enzui_dock_restore_family") != LUA_TFUNCTION) {
+        lua_pop(L, 1);
+        return false;
+    }
+
+    const int REF = luaL_ref(L, LUA_REGISTRYINDEX);
+    MGR->callLuaFn(
+        REF,
+        [&](lua_State* state) {
+            Config::Lua::Objects::CLuaWindow::push(state, window);
+            return 1;
+        },
+        Config::Lua::CConfigManager::LUA_TIMEOUT_EVENT_CALLBACK_MS, "restore minimized toplevel");
+    luaL_unref(L, LUA_REGISTRYINDEX, REF);
+    return window->mapped() && window->m_workspace && !PARKED();
+}
 
 CForeignToplevelHandleWlr::CForeignToplevelHandleWlr(SP<CZwlrForeignToplevelHandleV1> resource_, PHLWINDOW pWindow_) : m_resource(resource_), m_window(pWindow_) {
     if UNLIKELY (!resource_->resource())
@@ -23,7 +56,7 @@ CForeignToplevelHandleWlr::CForeignToplevelHandleWlr(SP<CZwlrForeignToplevelHand
     m_resource->setActivate([this](CZwlrForeignToplevelHandleV1* p, wl_resource* seat) {
         const auto PWINDOW = m_window.lock();
 
-        if UNLIKELY (!PWINDOW)
+        if UNLIKELY (!PWINDOW || !restoreDockWindow(PWINDOW))
             return;
 
         // these requests bypass the config'd stuff cuz it's usually like
