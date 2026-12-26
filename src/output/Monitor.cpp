@@ -2107,7 +2107,8 @@ bool CMonitor::attemptDirectScanout() {
     auto       PBUFFER    = PSURFACE->m_current.buffer.m_buffer;
 
     // #TODO this entire bit needs figuring out, vrr goes down the drain without it
-    if (PBUFFER == m_output->state->state().buffer && *PSAME) {
+    // a disabled output shows nothing until a commit, even if the buffer did not change
+    if (PBUFFER == m_output->state->state().buffer && *PSAME && !m_output->scanoutDisabled) {
         PSURFACE->presentFeedback(Time::steadyNow(), m_self.lock());
         PROTO::presentation->tagQueued(m_self.lock(), 0, m_tearingState.activelyTearing, m_vrrActive);
 
