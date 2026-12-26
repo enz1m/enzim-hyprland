@@ -1657,8 +1657,9 @@ ActionResult Actions::global(const std::string& action) {
     if (NAME.empty())
         return {};
 
+    // Nobody listens, so the key belongs to the focused window.
     if (!PROTO::globalShortcuts->isTaken(APPID, NAME))
-        return {};
+        return SActionResult{.passEvent = true};
 
     PROTO::globalShortcuts->sendGlobalShortcutEvent(APPID, NAME, Config::Actions::state()->m_passPressed);
 
