@@ -12,10 +12,12 @@ namespace ScreenCorners {
     }
 
     inline bool enabled(const PHLMONITOR& monitor) {
-        return policy() && selected(policy(), monitor->m_name) && !Fullscreen::controller()->hasFullscreen(monitor);
+        return policy() && selected(policy(), monitor->m_name);
     }
 
     inline Vector2D constrain(const PHLMONITOR& monitor, Vector2D point) {
-        return enabled(monitor) ? project(point, monitor->m_position, monitor->m_size, RADIUS) : point;
+        if (!enabled(monitor) || Fullscreen::controller()->hasFullscreen(monitor))
+            return point;
+        return project(point, monitor->m_position, monitor->m_size, RADIUS);
     }
 }
