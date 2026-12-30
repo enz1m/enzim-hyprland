@@ -617,7 +617,14 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
                 DRAGGINGTARGET->warpPositionSize();
             }
         } else {
-            g_layoutManager->resizeTarget(TICKDELTA, DRAGGINGTARGET, m_grabbedCorner);
+            auto movement = TICKDELTA;
+            if (!m_exclusiveDeviceGrab && m_forcedGrabbedCorner) {
+                if (m_grabbedCorner == CORNER_LEFT || m_grabbedCorner == CORNER_RIGHT)
+                    movement.y = 0;
+                else if (m_grabbedCorner == CORNER_TOP || m_grabbedCorner == CORNER_BOTTOM)
+                    movement.x = 0;
+            }
+            g_layoutManager->resizeTarget(movement, DRAGGINGTARGET, m_grabbedCorner);
             DRAGGINGTARGET->warpPositionSize();
         }
     }

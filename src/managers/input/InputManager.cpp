@@ -940,6 +940,42 @@ void CInputManager::setClickMode(eClickBehaviorMode mode) {
     }
 }
 
+struct STiledDivider {
+    eBorderIconDirection icon = BORDERICON_NONE;
+    Layout::eRectCorner  edge = Layout::CORNER_NONE;
+};
+
+static STiledDivider tiledDivider(PHLWINDOW w, const Vector2D& pos) {
+    if (w->isFloating() || !w->m_workspace || w->backend().traits().overrideRedirect)
+        return {};
+
+    const auto box = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+    if (box.containsPoint(pos) || !w->layoutBox().containsPoint(pos))
+        return {};
+
+    // Adjacent layout cells meet at the split, but the client boxes stop short of it.
+    const auto cell = w->layoutBox();
+    for (const auto& other : Desktop::windowState()->windows()) {
+        if (other == w || other->m_workspace != w->m_workspace || other->isFloating() || !other->mapped() || !other->acceptsInput())
+            continue;
+        const auto next = other->layoutBox();
+        const auto peer = other->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+        if (pos.y >= std::max(box.y, peer.y) && pos.y < std::min(box.y + box.h, peer.y + peer.h)) {
+            if (pos.x < box.x && pos.x >= peer.x + peer.w && std::abs(cell.x - next.x - next.w) < 1)
+                return {BORDERICON_LEFT, Layout::CORNER_LEFT};
+            if (pos.x >= box.x + box.w && pos.x < peer.x && std::abs(cell.x + cell.w - next.x) < 1)
+                return {BORDERICON_RIGHT, Layout::CORNER_RIGHT};
+        }
+        if (pos.x >= std::max(box.x, peer.x) && pos.x < std::min(box.x + box.w, peer.x + peer.w)) {
+            if (pos.y < box.y && pos.y >= peer.y + peer.h && std::abs(cell.y - next.y - next.h) < 1)
+                return {BORDERICON_UP, Layout::CORNER_TOP};
+            if (pos.y >= box.y + box.h && pos.y < peer.y && std::abs(cell.y + cell.h - next.y) < 1)
+                return {BORDERICON_DOWN, Layout::CORNER_BOTTOM};
+        }
+    }
+    return {};
+}
+
 void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<IPointer> mouse) {
     const auto mouseCoords = getMouseCoordsInternal();
     const bool BAR_RELEASE = e.state == WL_POINTER_BUTTON_STATE_RELEASED && CHyprTitleBarDecoration::endContact({mouse.get(), e.button}, mouseCoords, e.timeMs);
@@ -973,10 +1009,12 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
             const CBox real = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
             const CBox grab = {real.x - BORDER_GRAB_AREA, real.y - BORDER_GRAB_AREA, real.width + 2 * BORDER_GRAB_AREA, real.height + 2 * BORDER_GRAB_AREA};
 
-            if ((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) &&
+            const auto divider = tiledDivider(w, mouseCoords);
+            if (((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) ||
+                 divider.icon != BORDERICON_NONE) &&
                 !w->hasPopupAt(mouseCoords)) {
                 if (!g_layoutManager->dragController()->target())
-                    g_layoutManager->beginDragTarget(w->layoutTarget(), MBIND_RESIZE);
+                    g_layoutManager->beginDragTarget(w->layoutTarget(), MBIND_RESIZE, divider.edge);
                 return;
             }
         }
@@ -2396,9 +2434,12 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
     CBox                 boxFullGrabInput = {box.x - *PEXTENDBORDERGRAB - BORDERSIZE, box.y - *PEXTENDBORDERGRAB - BORDERSIZE, box.width + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE),
                                              box.height + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE)};
 
-    if (w->hasPopupAt(mouseCoords))
+    const auto divider = tiledDivider(w, mouseCoords);
+    if (w->hasPopupAt(mouseCoords) || (!m_currentlyHeldButtons.empty() && !g_layoutManager->dragController()->target()))
         direction = BORDERICON_NONE;
-    else if (!boxFullGrabInput.containsPoint(mouseCoords) || (!m_currentlyHeldButtons.empty() && !g_layoutManager->dragController()->target()))
+    else if (divider.icon != BORDERICON_NONE)
+        direction = divider.icon;
+    else if (!boxFullGrabInput.containsPoint(mouseCoords))
         direction = BORDERICON_NONE;
     else {
 
