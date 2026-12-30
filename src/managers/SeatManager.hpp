@@ -91,6 +91,7 @@ class CSeatManager {
     CKeyboardEventHandlerStack m_keyboardEventHandlers;
 
     void                       setPointerFocus(SP<CWLSurfaceResource> surf, const Vector2D& local);
+    const Vector2D&            pointerLocal() const;
     void                       sendPointerMotion(uint32_t timeMs, const Vector2D& local);
     void                       sendPointerButton(uint32_t timeMs, uint32_t key, wl_pointer_button_state state);
     void                       sendPointerButton(uint32_t timeMs, uint32_t button, wl_pointer_button_state state, bool userPress);

@@ -153,7 +153,7 @@ CWLPointerResource::CWLPointerResource(SP<CWlPointer> resource_, SP<CWLSeatResou
     auto surface = g_pSeatManager->m_state.pointerFocus.lock();
 
     if (surface && surface->client() == m_resource->client())
-        sendEnter(surface, {-1, -1});
+        sendEnter(surface, g_pSeatManager->pointerLocal());
 }
 
 CWLPointerResource::~CWLPointerResource() {

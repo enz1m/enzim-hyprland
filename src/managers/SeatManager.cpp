@@ -464,6 +464,7 @@ void CSeatManager::setPointerFocus(SP<CWLSurfaceResource> surf, const Vector2D& 
         return;
     }
 
+    m_lastLocalCoords       = local;
     m_state.dndPointerFocus = surf;
 
     auto client = surf->client();
@@ -489,6 +490,10 @@ void CSeatManager::setPointerFocus(SP<CWLSurfaceResource> surf, const Vector2D& 
 
     m_events.pointerFocusChange.emit();
     m_events.dndPointerFocusChange.emit();
+}
+
+const Vector2D& CSeatManager::pointerLocal() const {
+    return m_lastLocalCoords;
 }
 
 void CSeatManager::sendPointerMotion(uint32_t timeMs, const Vector2D& local) {
