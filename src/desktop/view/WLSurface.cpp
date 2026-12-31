@@ -51,7 +51,7 @@ bool CWLSurface::small() const {
     if (!O || !O->mapped() || !O->acceptsInput() || !O->alphaNonZero())
         return false;
 
-    const auto REPORTED_SIZE = O->backend().reportedSize();
+    const auto REPORTED_SIZE = O->contentSize();
 
     return REPORTED_SIZE.x > m_resource->m_current.size.x + 1 || REPORTED_SIZE.y > m_resource->m_current.size.y + 1;
 }
@@ -62,7 +62,7 @@ Vector2D CWLSurface::correctSmallVec() const {
 
     const auto SIZE = m_resource->m_current.size;
     const auto O    = dynamicPointerCast<CWindow>(m_view.lock());
-    const auto REP  = O->backend().reportedSize();
+    const auto REP  = O->contentSize();
 
     return Vector2D{(REP.x - SIZE.x) / 2, (REP.y - SIZE.y) / 2}.clamp({}, {INFINITY, INFINITY}) * (O->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT) / REP);
 }
@@ -113,7 +113,7 @@ CRegion CWLSurface::computeDamage(const std::optional<CBox>& box) const {
     if (m_view && m_view->type() == VIEW_TYPE_WINDOW && small() && !m_fillIgnoreSmall) {
         const auto WINDOW = dynamicPointerCast<CWindow>(m_view.lock());
         if (WINDOW) {
-            const auto REP = WINDOW->backend().reportedSize();
+            const auto REP = WINDOW->contentSize();
             damage.translate(((REP - SURFSIZE) / 2.0).clamp({}, {INFINITY, INFINITY}));
         }
     }

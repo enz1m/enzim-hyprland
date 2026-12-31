@@ -208,6 +208,9 @@ namespace Desktop::View {
         // methods
         CBox                       getFullWindowBoundingBox() const;
         CBox                       layoutBox() const;
+        bool                       waitsForContent() const; // still shown at its old place while its client draws the size it moves to
+        Vector2D                   contentOrigin() const;   // for input and damage, a moving window counts as arrived
+        Vector2D                   contentSize() const;     // the size its present picture was made for
         SBoxExtents                getFullWindowExtents() const;
         CBox                       getWindowBoxUnified(uint64_t props);
         SBoxExtents                getWindowExtentsUnified(uint64_t props);

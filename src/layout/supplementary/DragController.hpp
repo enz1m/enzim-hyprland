@@ -40,6 +40,9 @@ namespace Layout::Supplementary {
 
         SP<ITarget>         target() const;
 
+        // Whether the running drag moves or resizes this window.
+        bool                affects(const PHLWINDOW& window) const;
+
         void                onWindowCommit(PHLWINDOW window);
         std::optional<CBox> committedResizeRequest(const ITarget* target) const;
 

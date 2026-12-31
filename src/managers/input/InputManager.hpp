@@ -131,6 +131,7 @@ class CInputManager {
     void               refocus(std::optional<Vector2D> overridePos = std::nullopt);
     bool               refocusLastWindow(PHLMONITOR pMonitor);
     void               simulateMouseMovement();
+    void               refreshPointerTarget(); // for content that changed under the pointer, leaves the keyboard focus alone
     void               sendMotionEventsToFocused();
 
     void               setKeyboardLayout();
@@ -269,7 +270,7 @@ class CInputManager {
 
     uint32_t           m_capabilities = 0;
 
-    void               mouseMoveUnified(uint32_t, bool refocus = false, bool mouse = false, std::optional<Vector2D> overridePos = std::nullopt);
+    void               mouseMoveUnified(uint32_t, bool refocus = false, bool mouse = false, std::optional<Vector2D> overridePos = std::nullopt, bool pointerOnly = false);
     void               recheckMouseWarpOnMouseInput();
 
     SP<CTabletTool>    ensureTabletToolPresent(SP<Aquamarine::ITabletTool>);
@@ -287,8 +288,9 @@ class CInputManager {
     bool     m_lastInputMouse = true;
 
     // for holding focus on buttons held
-    bool m_focusHeldByButtons   = false;
-    bool m_refocusHeldByButtons = false;
+    bool m_focusHeldByButtons          = false;
+    bool m_refocusHeldByButtons        = false;
+    bool m_pointerRefreshHeldByButtons = false;
 
     friend class CMiddleClickPaste;
     friend class CXWM;

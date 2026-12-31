@@ -142,6 +142,17 @@ SP<ITarget> CDragStateController::target() const {
     return m_target.lock();
 }
 
+bool CDragStateController::affects(const PHLWINDOW& window) const {
+    const auto DRAGGED = m_target.lock();
+    const auto TARGET  = window->layoutTarget();
+
+    if (!DRAGGED || !TARGET)
+        return false;
+
+    // resizing a tile by hand also resizes its neighbours
+    return DRAGGED == TARGET || (isResizeMode(m_dragMode) && !DRAGGED->floating() && !TARGET->floating() && DRAGGED->workspace() == TARGET->workspace());
+}
+
 eMouseBindMode CDragStateController::mode() const {
     return m_dragMode;
 }

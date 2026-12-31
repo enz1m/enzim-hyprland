@@ -47,6 +47,7 @@ namespace Layout {
         Vector2D              rememberedSize(const Vector2D& asked);
 
         void                  updatePos(uint8_t flags = TARGET_UPDATE_NONE);
+        void                  moveWindow(const CBox& box);
 
         PHLWINDOWREF          m_window;
         bool                  m_floating       = false;

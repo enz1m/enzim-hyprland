@@ -4,6 +4,7 @@
 #include "../../desktop/view/window/WindowPresentation.hpp"
 
 #include "../LayoutManager.hpp"
+#include "../../animation/AnimationManager.hpp"
 #include "../space/Space.hpp"
 #include "../algorithm/Algorithm.hpp"
 
@@ -47,6 +48,19 @@ void CWindowTarget::setPositionGlobal(const STargetBox& box, uint8_t flags) {
     updatePos(flags);
 }
 
+void CWindowTarget::moveWindow(const CBox& box) {
+    // a running movement just goes on to its new goal
+    const bool RESTING = !m_window->positionAnimation()->isBeingAnimated() && !m_window->sizeAnimation()->isBeingAnimated();
+
+    m_window->setBox(box);
+
+    const bool STARTED = RESTING && (m_window->positionAnimation()->isBeingAnimated() || m_window->sizeAnimation()->isBeingAnimated());
+
+    if (STARTED && !m_window->backend().isX11() && !m_window->presentation().animatingIn() && m_space->workspace()->visible() &&
+        !g_layoutManager->dragController()->affects(m_window.lock()))
+        Animation::mgr()->holdForContent(m_window.lock());
+}
+
 void CWindowTarget::updatePos(uint8_t flags) {
 
     if (!m_window)
@@ -81,7 +95,7 @@ void CWindowTarget::updatePos(uint8_t flags) {
 
     // Non-FS Floating Windows
     if (floating() && m_window && !Fullscreen::controller()->isFullscreen(effectiveWindow())) {
-        m_window->setBox(m_box.logicalBox);
+        moveWindow(m_box.logicalBox);
 
         if (CONFIGURECLIENT)
             sendWindowSize();
@@ -102,6 +116,7 @@ void CWindowTarget::updatePos(uint8_t flags) {
     if (const auto FSMODES = Fullscreen::controller()->getFullscreenModes(effectiveWindow());
         FSMODES.internal != Fullscreen::FSMODE_NONE && !Fullscreen::controller()->layoutManagedFS(effectiveWindow())) {
         if (FSMODES.internal == Fullscreen::FSMODE_FULLSCREEN) {
+            Animation::mgr()->cancelHold(m_window.lock());
             m_window->setBox(m_box.logicalBox);
 
         } else if (FSMODES.internal == Fullscreen::FSMODE_MAXIMIZED) {
@@ -114,7 +129,7 @@ void CWindowTarget::updatePos(uint8_t flags) {
             // Reserved area for all windows in a group are owned by the leading window. Other windows are hidden anyway so this simply ensures their sizes are uniform when FSed
             const auto RESERVED = effectiveWindow()->getFullWindowReservedArea();
 
-            m_window->setBox({visualBox.pos() + RESERVED.topLeft, visualBox.size() - (RESERVED.topLeft + RESERVED.bottomRight)});
+            moveWindow({visualBox.pos() + RESERVED.topLeft, visualBox.size() - (RESERVED.topLeft + RESERVED.bottomRight)});
         }
 
         m_window->presentation().updateDecorations();
@@ -132,13 +147,14 @@ void CWindowTarget::updatePos(uint8_t flags) {
         nodeBox.round();
         visualBox.round();
         if (FSMODES.internal == Fullscreen::FSMODE_FULLSCREEN) {
+            Animation::mgr()->cancelHold(m_window.lock());
             m_window->setBox(visualBox);
         } else if (FSMODES.internal == Fullscreen::FSMODE_MAXIMIZED) {
 
             // Reserved area must be updated before this is called
             // Reserved area for all windows in a group are owned by the leading window. Other windows are hidden anyway so this simply ensures their sizes are uniform when FSed
             const auto RESERVED = effectiveWindow()->getFullWindowReservedArea();
-            m_window->setBox({visualBox.pos() + RESERVED.topLeft, visualBox.size() - (RESERVED.topLeft + RESERVED.bottomRight)});
+            moveWindow({visualBox.pos() + RESERVED.topLeft, visualBox.size() - (RESERVED.topLeft + RESERVED.bottomRight)});
         }
 
         m_window->presentation().updateDecorations();
@@ -251,7 +267,7 @@ void CWindowTarget::updatePos(uint8_t flags) {
     CBox wb = {calcPos, calcSize};
     wb.round(); // avoid rounding mess
 
-    m_window->setBox(wb);
+    moveWindow(wb);
 
     m_window->presentation().updateDecorations();
     if (CONFIGURECLIENT)

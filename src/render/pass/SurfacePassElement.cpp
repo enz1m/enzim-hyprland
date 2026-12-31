@@ -37,7 +37,7 @@ CBox CSurfacePassElement::getTexBox() {
         if (PSURFACE && !PSURFACE->m_fillIgnoreSmall && PSURFACE->small() /* guarantees PWINDOW */) {
             const auto CORRECT  = PSURFACE->correctSmallVec();
             const auto SIZE     = PSURFACE->resource()->m_current.size;
-            const auto REPORTED = PWINDOW->backend().reportedSize();
+            const auto REPORTED = PWINDOW->contentSize();
 
             if (!INTERACTIVERESIZEINPROGRESS) {
                 windowBox.translate(CORRECT);
@@ -58,7 +58,7 @@ CBox CSurfacePassElement::getTexBox() {
                      std::max(sc<float>(SURFSIZE.y), 2.F)};
         if (m_data.pWindow && m_data.pWindow->sizeAnimation()->isBeingAnimated() && m_data.surface && !m_data.mainSurface && m_data.squishOversized /* subsurface */) {
             // adjust subsurfaces to the window
-            const auto REPORTED = m_data.pWindow->backend().reportedSize();
+            const auto REPORTED = m_data.pWindow->contentSize();
             if (REPORTED.x != 0 && REPORTED.y != 0) {
                 const auto REALSIZE = m_data.pWindow->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
                 windowBox.width     = (windowBox.width / REPORTED.x) * REALSIZE.x;

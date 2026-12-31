@@ -312,6 +312,18 @@ CBox CWindow::layoutBox() const {
     return m_target->position();
 }
 
+bool CWindow::waitsForContent() const {
+    return m_realSize->isBeingAnimated() && Animation::mgr()->isHeld(this);
+}
+
+Vector2D CWindow::contentOrigin() const {
+    return position(waitsForContent() ? GEOMETRIC_CURRENT : GEOMETRIC_GOAL);
+}
+
+Vector2D CWindow::contentSize() const {
+    return waitsForContent() ? size(GEOMETRIC_CURRENT) : m_backend->reportedSize();
+}
+
 CBox CWindow::getWindowIdealBoundingBoxIgnoreReserved() {
     const auto PMONITOR = m_monitor.lock();
 
@@ -1596,9 +1608,9 @@ void CWindow::mapWindow() {
                && Desktop::focusState()->window()                                                   // focused window exists
                && m_grouping->canBeGroupedInto(Desktop::focusState()->window()->grouping().group()) // we can group
                && Desktop::focusState()->window()->m_workspace == m_workspace                       // workspaces match, we're not opening on another ws
-               && !CLIENT_BORDERLESS && !suggestsFloat() && !TRAITS.overrideRedirect
-               && !(m_target->floating() && !Desktop::focusState()->window()->isFloating())         // do not auto-group a floated window into a tiled group
-               && !TRAITS.modal                                                                     // no modal grouping
+               && !CLIENT_BORDERLESS && !suggestsFloat() && !TRAITS.overrideRedirect &&
+               !(m_target->floating() && !Desktop::focusState()->window()->isFloating()) // do not auto-group a floated window into a tiled group
+               && !TRAITS.modal                                                          // no modal grouping
     ) {
         // add to group if we are focused on one
         Desktop::focusState()->window()->grouping().group()->add(m_self.lock());
@@ -2000,7 +2012,11 @@ void CWindow::commitWindow(bool initialCommit) {
     // damageSurface consumes damage, so snapshot it for the tearing check below
     const bool HADDAMAGE = !wlSurface()->resource()->m_current.damage.empty() || !wlSurface()->resource()->m_current.bufferDamage.empty();
 
-    g_pHyprRenderer->damageSurface(wlSurface()->resource(), m_realPosition->goal().x, m_realPosition->goal().y, 1.0 / m_backend->surfaceScale());
+    const auto ORIGIN = contentOrigin();
+    g_pHyprRenderer->damageSurface(wlSurface()->resource(), ORIGIN.x, ORIGIN.y, 1.0 / m_backend->surfaceScale());
+
+    if (wlSurface()->resource()->m_current.updated.bits.buffer)
+        Animation::mgr()->onWindowContent(m_self.lock());
 
     if (!m_backend->isX11()) {
         subsurfaceHead()->recheckDamageForSubsurfaces();

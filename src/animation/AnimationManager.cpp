@@ -8,6 +8,11 @@
 #include "../desktop/view/window/WindowEffectsController.hpp"
 #include "../render/decorations/IHyprWindowDecoration.hpp"
 #include "../desktop/view/LayerSurface.hpp"
+#include "../desktop/state/ViewHitTester.hpp"
+#include "../desktop/state/ViewState.hpp"
+#include "../layout/LayoutManager.hpp"
+#include "../managers/SeatManager.hpp"
+#include "../managers/input/InputManager.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../managers/fullscreen/FullscreenController.hpp"
 #include "../render/Renderer.hpp"
@@ -159,6 +164,100 @@ static void handleUpdate(CAnimatedVariable<VarType>& av, bool warp) {
     av.onUpdate();
 }
 
+static bool grows(const PHLWINDOW& window) {
+    const auto& SIZE = window->sizeAnimation();
+    return SIZE->goal().x > SIZE->value().x || SIZE->goal().y > SIZE->value().y;
+}
+
+static bool reachedGoalSize(const PHLWINDOW& window) {
+    return window->backend().reportedSize() == window->sizeAnimation()->goal().floor();
+}
+
+void CHyprAnimationManager::holdForContent(PHLWINDOW window) {
+    static auto PANIMENABLED = CConfigValue<Config::INTEGER>("animations:enabled");
+
+    dropHold(window);
+
+    if (!*PANIMENABLED || !window->sizeAnimation()->enabled() || window->m_ruleApplicator->noAnim().valueOrDefault() || !grows(window) || reachedGoalSize(window))
+        return;
+
+    m_held.emplace_back(window, std::chrono::steady_clock::now());
+}
+
+void CHyprAnimationManager::dropHold(PHLWINDOW window) {
+    std::erase_if(m_held, [&window](const auto& held) { return held.window == window; });
+}
+
+bool CHyprAnimationManager::isHeld(const Desktop::View::CWindow* window) const {
+    return std::ranges::any_of(m_held, [window](const auto& held) { return held.window.get() == window; });
+}
+
+void CHyprAnimationManager::cancelHold(PHLWINDOW window) {
+    if (!isHeld(window.get()))
+        return;
+
+    dropHold(window);
+    refreshPointerLater(window);
+}
+
+void CHyprAnimationManager::refreshPointerLater(PHLWINDOW window) {
+    std::erase_if(m_pointerRefreshes, [&window](const auto& other) { return !validMapped(other) || other == window; });
+    m_pointerRefreshes.emplace_back(window);
+}
+
+// Sends the pointer to what is now below it, if that is this window.
+static void refreshPointer(const PHLWINDOW& window, bool sameSurfaceOnly) {
+    Vector2D   local;
+    const auto SURFACE = Desktop::viewState()->hitTest().windowSurfaceAt(g_pInputManager->getMouseCoordsInternal(), window, local);
+
+    if (SURFACE && (!sameSurfaceOnly || SURFACE == g_pSeatManager->m_state.pointerFocus))
+        g_pInputManager->refreshPointerTarget();
+}
+
+void CHyprAnimationManager::onWindowContent(PHLWINDOW window) {
+    if ((m_held.empty() && m_pointerRefreshes.empty()) || !reachedGoalSize(window))
+        return;
+
+    const bool HELD = isHeld(window.get());
+    if (HELD)
+        restart(window);
+
+    if (!std::erase(m_pointerRefreshes, window) && !HELD)
+        return;
+
+    // subsurfaces of this commit are only in place after it
+    g_pEventLoopManager->doLater([weak = PHLWINDOWREF{window}] {
+        if (const auto WINDOW = weak.lock(); validMapped(WINDOW))
+            refreshPointer(WINDOW, false);
+    });
+}
+
+void CHyprAnimationManager::restart(PHLWINDOW window) {
+    dropHold(window);
+
+    // the time spent waiting must not count as part of the movement
+    if (window->positionAnimation()->isBeingAnimated())
+        window->positionAnimation()->onAnimationBegin();
+    if (window->sizeAnimation()->isBeingAnimated())
+        window->sizeAnimation()->onAnimationBegin();
+}
+
+void CHyprAnimationManager::releaseExpired() {
+    constexpr auto LIMIT = std::chrono::milliseconds(120);
+    const auto     NOW   = std::chrono::steady_clock::now();
+
+    for (const auto& held : std::vector<SHeldWindow>{m_held}) {
+        const auto W = held.window.lock();
+        if (!validMapped(W))
+            std::erase_if(m_held, [&held](const auto& other) { return other.window == held.window; });
+        else if (NOW - held.since >= LIMIT || !W->sizeAnimation()->isBeingAnimated() || !grows(W) || g_layoutManager->dragController()->affects(W)) {
+            restart(W);
+            refreshPointer(W, true);
+            refreshPointerLater(W);
+        }
+    }
+}
+
 void CHyprAnimationManager::tick() {
     static std::chrono::time_point lastTick = std::chrono::high_resolution_clock::now();
     m_lastTickTimeMs                        = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::high_resolution_clock::now() - lastTick).count() / 1000.0;
@@ -166,12 +265,18 @@ void CHyprAnimationManager::tick() {
 
     static auto PANIMENABLED = CConfigValue<Config::INTEGER>("animations:enabled");
 
+    if (!m_held.empty())
+        releaseExpired();
+
     if (m_vActiveAnimatedVariables.empty()) {
         tickDone();
         return;
     }
 
-    const auto CPY = m_vActiveAnimatedVariables;
+    auto CPY = m_vActiveAnimatedVariables;
+    for (const auto& held : m_held) {
+        std::erase_if(CPY, [&held](const auto& av) { return av.get() == held.window->positionAnimation().get() || av.get() == held.window->sizeAnimation().get(); });
+    }
 
     // batch damage per owner to avoid redundant damage calls, otherwise
     // we could be damaging many many times too much

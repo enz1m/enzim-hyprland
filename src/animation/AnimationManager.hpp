@@ -9,15 +9,25 @@
 #include "../helpers/time/Timer.hpp"
 #include "../managers/eventLoop/EventLoopTimer.hpp"
 
+#include <chrono>
+#include <vector>
+
 namespace Animation {
 
     class CHyprAnimationManager : public Hyprutils::Animation::CAnimationManager {
       public:
         CHyprAnimationManager();
 
-        void         tick();
-        void         frameTick();
-        void         requestTick();
+        void tick();
+        void frameTick();
+        void requestTick();
+
+        // Keeps a window that is about to grow at rest until its client has drawn the new
+        // size, so the movement does not stretch the old content.
+        void         holdForContent(PHLWINDOW window);
+        void         cancelHold(PHLWINDOW window);
+        bool         isHeld(const Desktop::View::CWindow* window) const;
+        void         onWindowContent(PHLWINDOW window);
         virtual void scheduleTick();
         virtual void onTicked();
 
@@ -64,10 +74,26 @@ namespace Animation {
         float               m_lastTickTimeMs;
 
       private:
-        bool   m_tickScheduled       = false;
-        bool   m_manualTickRequested = false;
-        bool   m_lastTickValid       = false;
-        CTimer m_lastTickTimer;
+        struct SHeldWindow {
+            PHLWINDOWREF                          window;
+            std::chrono::steady_clock::time_point since;
+        };
+
+        void                     dropHold(PHLWINDOW window);
+        void                     restart(PHLWINDOW window);
+        void                     releaseExpired();
+        void                     refreshPointerLater(PHLWINDOW window);
+
+        std::vector<SHeldWindow> m_held;
+
+        // Windows that stopped waiting before their content came. Until it does, the pointer
+        // can only be matched to the old content.
+        std::vector<PHLWINDOWREF> m_pointerRefreshes;
+
+        bool                      m_tickScheduled       = false;
+        bool                      m_manualTickRequested = false;
+        bool                      m_lastTickValid       = false;
+        CTimer                    m_lastTickTimer;
     };
 
     UP<CHyprAnimationManager>& mgr();

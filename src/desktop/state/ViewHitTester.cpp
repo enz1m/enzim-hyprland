@@ -96,7 +96,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
         const auto surface = w->wlSurface()->resource();
         if (!shell || !surface || surface->m_current.inputIsInfinite)
             return true;
-        return surface->at(pos - w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL), true).first != nullptr;
+        return surface->at(pos - w->contentOrigin(), true).first != nullptr;
     };
 
     // pinned windows on top of floating regardless
@@ -237,7 +237,7 @@ PHLWINDOW CViewHitTester::windowAtInternal(const Vector2D& pos, uint16_t propert
 
             if (!w->isFloating() && w->mapped() && w->m_workspace == PWORKSPACE && w->acceptsInput() && !w->shouldntFocus() && !w->m_ruleApplicator->noFocus().valueOrDefault() &&
                 w != ignoreWindow && !isShadowedByModal(w)) {
-                CBox box = (properties & USE_PROP_TILED) ? w->getWindowBoxUnified(properties) : w->layoutBox();
+                CBox box = (properties & USE_PROP_TILED) || w->waitsForContent() ? w->getWindowBoxUnified(properties) : w->layoutBox();
                 if ((properties & INPUT_EXTENTS) && BORDER_GRAB_AREA > 0 && !w->backend().traits().overrideRedirect) {
                     const auto WORKAREA                    = PWORKSPACE->space()->workArea();
                     auto       isWindowCloseToWorkAreaEdge = [&](const Math::eDirection dir) -> bool {
@@ -322,11 +322,11 @@ SP<CWLSurfaceResource> CViewHitTester::windowSurfaceAt(const Vector2D& pos, PHLW
 
     if (PPOPUP) {
         const auto OFF = PPOPUP->coordsRelativeToParent();
-        surfaceLocal   = pos - window->position(Desktop::View::IGeometric::GEOMETRIC_GOAL) - OFF;
+        surfaceLocal   = pos - window->contentOrigin() - OFF;
         return PPOPUP->wlSurface()->resource();
     }
 
-    auto [surf, local] = window->wlSurface()->resource()->at(pos - window->position(Desktop::View::IGeometric::GEOMETRIC_GOAL), true);
+    auto [surf, local] = window->wlSurface()->resource()->at(pos - window->contentOrigin(), true);
     if (surf) {
         surfaceLocal = local;
         return surf;
@@ -340,7 +340,7 @@ Vector2D CViewHitTester::surfaceLocalAt(const Vector2D& pos, PHLWINDOW window, S
         return {};
 
     if (window->backend().isX11())
-        return pos - window->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+        return pos - window->contentOrigin();
 
     const auto PPOPUP = window->popupHead()->at(pos, true);
     if (PPOPUP && PPOPUP->wlSurface()->resource() == surface)
@@ -359,9 +359,9 @@ Vector2D CViewHitTester::surfaceLocalAt(const Vector2D& pos, PHLWINDOW window, S
     const CBox GEOMETRY = window->backend().geometry().box;
 
     if (std::get<1>(iterData) == Vector2D{-1337, -1337})
-        return pos - window->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+        return pos - window->contentOrigin();
 
-    return pos - window->position(Desktop::View::IGeometric::GEOMETRIC_GOAL) - std::get<1>(iterData) + GEOMETRY.pos();
+    return pos - window->contentOrigin() - std::get<1>(iterData) + GEOMETRY.pos();
 }
 
 SP<CWLSurfaceResource> CViewHitTester::layerPopupSurfaceAt(const Vector2D& pos, PHLMONITOR monitor, Vector2D* surfaceCoords, PHLLS* layerFound) const {
