@@ -334,6 +334,27 @@ TEST_CASE(focusFloatingOrTilingUnderFullscreen) {
     EXPECT(Tests::getAttribute(kitty_b, "fullscreen") == "0", true);
 }
 
+TEST_CASE(chosenTileUnmaximizesFloatingWindows) {
+    OK(getFromSocket("/eval hl.config({ misc = { on_focus_under_fullscreen = 2 } })"));
+
+    SPAWN_KITTY("tile");
+    for (const auto& NAME : {"float_a", "float_b"}) {
+        SPAWN_KITTY(NAME);
+        OK(getFromSocket("/dispatch hl.dsp.window.float({ action = 'set' })"));
+        OK(getFromSocket("/dispatch hl.dsp.window.fullscreen({ mode = 'maximized', action = 'set' })"));
+    }
+
+    const auto MAXIMIZED = [] { return Tests::countOccurrences(getFromSocket("/clients"), "fullscreen: 1"); };
+
+    // Another floating window can come forward by itself.
+    OK(getFromSocket("/dispatch hl.dsp.focus({ window = 'class:float_a' })"));
+    EXPECT(MAXIMIZED(), 2);
+
+    OK(getFromSocket("/dispatch hl.dsp.focus({ window = 'class:tile' })"));
+    EXPECT(isActiveWindow("tile", '0'), true);
+    EXPECT(MAXIMIZED(), 0);
+}
+
 TEST_CASE(windowMaximizeSize) {
     SPAWN_KITTY("kitty_A");
 

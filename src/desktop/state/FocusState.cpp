@@ -15,6 +15,7 @@
 #include "../../layout/target/WindowTarget.hpp"
 #include "../../event/EventBus.hpp"
 #include "../../workspace/query/Query.hpp"
+#include "WindowState.hpp"
 
 using namespace Desktop;
 
@@ -73,6 +74,21 @@ static SFullscreenWorkspaceFocusResult onFullscreenWorkspaceFocusWindow(PHLWINDO
     return {};
 }
 
+// Floating windows stay above tiles, so a maximized one would hide the tile the user just chose.
+static void uncoverChosenTile(PHLWINDOW pWindow, eFocusReason reason) {
+    constexpr uint32_t CHOSEN          = FOCUS_REASON_DISPATCH_FOCUSWINDOW | FOCUS_REASON_SWITCH_TO_WINDOW_SOFT | FOCUS_REASON_SWITCH_TO_WINDOW_HARD;
+    static auto        PONFOCUSUNDERFS = CConfigValue<Config::INTEGER>("misc:on_focus_under_fullscreen");
+
+    if (!(reason & CHOSEN) || *PONFOCUSUNDERFS != 2 || pWindow->isFloating())
+        return;
+
+    const auto WINDOWS = windowState()->windows();
+    for (const auto& w : WINDOWS) {
+        if (w->mapped() && w->isFloating() && w->m_workspace == pWindow->m_workspace && Fullscreen::controller()->getFullscreenModes(w).internal == Fullscreen::FSMODE_MAXIMIZED)
+            Fullscreen::controller()->pushBack(w);
+    }
+}
+
 void CFocusState::fullWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWLSurfaceResource> surface, bool forceFSCycle) {
     if (pWindow) {
         if (!pWindow->m_workspace)
@@ -94,6 +110,9 @@ void CFocusState::fullWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWL
     }
 
     rawWindowFocus(pWindow, reason, surface);
+
+    if (pWindow && m_focusWindow == pWindow)
+        uncoverChosenTile(pWindow, reason);
 }
 
 void CFocusState::rawWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWLSurfaceResource> surface) {
