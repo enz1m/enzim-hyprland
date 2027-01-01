@@ -1,3 +1,5 @@
+> This is the enzimOS fork. Questions about it are welcome on the [enzimOS forum](https://forum.enzim.dev).
+
 <div align = center>
 
 <img src="https://raw.githubusercontent.com/hyprwm/Hyprland/main/assets/header.svg" width="750" height="300" alt="banner">
