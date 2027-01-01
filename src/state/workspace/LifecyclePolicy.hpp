@@ -22,6 +22,7 @@ namespace State::Workspace {
         std::string                       address;
         std::optional<SWorkspaceIdentity> activeWorkspace;
         bool                              fallback = false;
+        bool                              loan     = false;
     };
 
     struct SWorkspaceSnapshot {

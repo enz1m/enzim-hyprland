@@ -1,4 +1,7 @@
 #include "Monitor.hpp"
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#endif
 #include "ScanoutColor.hpp"
 #include "../desktop/view/window/WindowEffectsController.hpp"
 #include "../desktop/view/window/WindowPresentation.hpp"
@@ -438,7 +441,7 @@ void CMonitor::onDisconnect(bool destroy) {
     PHLMONITOR backupMonitor;
     bool       cursorOnSurvivor = false;
     for (const auto& monitor : State::monitorState()->monitors()) {
-        if (monitor.get() == this || !monitor->m_enabled || monitor->isMirror())
+        if (monitor.get() == this || !monitor->m_enabled || monitor->isMirror() || monitor->isLoanOutput())
             continue;
 
         if (!backupMonitor)
@@ -493,7 +496,7 @@ void CMonitor::onDisconnect(bool destroy) {
 
         if (HAD_FOCUS) {
             Desktop::focusState()->rawMonitorFocus(backupMonitor);
-            if (ACTIVE_WORKSPACE && ACTIVE_WORKSPACE->m_monitor == backupMonitor && backupMonitor->m_activeWorkspace != ACTIVE_WORKSPACE) {
+            if (!isLoanOutput() && ACTIVE_WORKSPACE && ACTIVE_WORKSPACE->m_monitor == backupMonitor && backupMonitor->m_activeWorkspace != ACTIVE_WORKSPACE) {
                 m_activeWorkspace.reset();
                 backupMonitor->changeWorkspace(ACTIVE_WORKSPACE, false, true, g_pSessionLockManager->isSessionLocked());
                 Animation::Workspace::startAnimation(ACTIVE_WORKSPACE, Animation::Workspace::ANIMATION_TYPE_IN, true, true);
@@ -1265,6 +1268,14 @@ float CMonitor::scale() const {
 
 Hyprutils::Math::eTransform CMonitor::transform() const {
     return Math::wlTransformToHyprutils(m_transform);
+}
+
+bool CMonitor::isLoanOutput() const {
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    return Enzremote::desktop && Enzremote::desktop->isLoanOutput(m_name);
+#else
+    return false;
+#endif
 }
 
 bool CMonitor::enabled() const {

@@ -172,6 +172,9 @@ namespace Screenshare {
         ~CScreenshareFrame();
 
         bool                done() const;
+#ifdef ENZREMOTE_SHARED_DESKTOP
+        bool                m_loanOnly = false;
+#endif
         eScreenshareError   share(SP<IHLBuffer> buffer, const CRegion& damage, FScreenshareCallback callback);
 
         Vector2D            bufferSize() const;

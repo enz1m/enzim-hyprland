@@ -41,14 +41,14 @@ void CMonitorLifecyclePolicy::monitorConnected(const SMonitorSnapshot& monitor, 
         return;
 
     const auto MONITORS   = context.monitors();
-    const auto REAL_COUNT = std::ranges::count_if(MONITORS, [](const auto& candidate) { return !candidate.fallback; });
+    const auto REAL_COUNT = std::ranges::count_if(MONITORS, [](const auto& candidate) { return !candidate.fallback && !candidate.loan; });
     auto       workspaces = context.workspaces();
 
     for (const auto& workspace : workspaces) {
         const auto RETURN    = std::ranges::find_if(m_returnMonitors, [&workspace](const auto& entry) { return entry.first == workspace.identity; });
         const bool RETURNING = RETURN != m_returnMonitors.end() && RETURN->second == monitor.address;
         const bool ORPHANED  = !workspace.monitorAddress || !monitorExists(MONITORS, *workspace.monitorAddress);
-        const bool RECOVERY  = ORPHANED && (monitor.fallback || REAL_COUNT == 1);
+        const bool RECOVERY  = !monitor.loan && ORPHANED && (monitor.fallback || REAL_COUNT == 1);
 
         if (!RETURNING && !RECOVERY)
             continue;
@@ -96,11 +96,11 @@ void CMonitorLifecyclePolicy::monitorDisconnected(const SMonitorSnapshot& monito
     if (monitor.address.empty())
         return;
 
-    if (monitor.activeWorkspace && !monitor.activeWorkspace->address.empty())
+    if (!monitor.loan && monitor.activeWorkspace && !monitor.activeWorkspace->address.empty())
         m_rememberedActiveWorkspaces.insert_or_assign(monitor.address, *monitor.activeWorkspace);
 
     const auto MONITORS   = context.monitors();
-    const auto BACKUP     = std::ranges::find_if(MONITORS, [&monitor](const auto& candidate) { return candidate.address != monitor.address; });
+    const auto BACKUP     = std::ranges::find_if(MONITORS, [&monitor](const auto& candidate) { return !candidate.loan && candidate.address != monitor.address; });
     const auto WORKSPACES = context.workspaces();
 
     for (const auto& workspace : WORKSPACES) {
@@ -111,14 +111,14 @@ void CMonitorLifecyclePolicy::monitorDisconnected(const SMonitorSnapshot& monito
             continue;
 
         const auto RETURN = std::ranges::find_if(m_returnMonitors, [&workspace](const auto& entry) { return entry.first == workspace.identity; });
-        if (ON_DISCONNECTING_MONITOR && !monitor.fallback && RETURN == m_returnMonitors.end())
+        if (ON_DISCONNECTING_MONITOR && !monitor.fallback && !monitor.loan && RETURN == m_returnMonitors.end())
             m_returnMonitors.emplace_back(workspace.identity, monitor.address);
 
         if (BACKUP != MONITORS.end())
             context.moveWorkspace(workspace.identity, BACKUP->address);
     }
 
-    if (BACKUP == MONITORS.end() || !monitor.activeWorkspace)
+    if (monitor.loan || BACKUP == MONITORS.end() || !monitor.activeWorkspace)
         return;
 
     // Preserve the occupied desktop and its identity so it can return to the original output.

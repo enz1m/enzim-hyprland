@@ -1,5 +1,8 @@
 #include "ProtocolManager.hpp"
 #include "EnzuiShellIds.hpp"
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#endif
 
 #include "../config/ConfigValue.hpp"
 
@@ -470,6 +473,7 @@ bool CProtocolManager::isGlobalPrivileged(const wl_global* global) {
 #include <hyprutils/os/FileDescriptor.hpp>
 #ifdef USES_SYSTEMD
 #include <systemd/sd-bus.h>
+#include <systemd/sd-login.h>
 #endif
 
 namespace EnzuiAdmission {
@@ -952,6 +956,39 @@ namespace EnzuiAdmission {
             (!injected(owner.pid) && (exeInList(owner.pid, "ENZUI_CONTROL_EXES") || exeInList(owner.pid, "ENZUI_DEV_PRIVILEGED_EXES")));
         return allowed && unchanged(owner, proc);
     }
+
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    bool phoneLinkController(int fd) {
+#ifdef USES_SYSTEMD
+        auto  owner = peer(fd);
+        SProc proc;
+        if (owner.pid <= 0 || !readProc(owner.pid, proc) || !exeIs(owner.pid, "/usr/libexec/enzimos-phone-link/phone-link-signaling") || injected(owner.pid))
+            return false;
+        char* unit = nullptr;
+        if (sd_pid_get_user_unit(owner.pid, &unit) < 0)
+            return false;
+        const bool service = std::string_view(unit) == "enzimos-phone-link.service";
+        free(unit);
+        return service && unchanged(owner, proc);
+#else
+        return false;
+#endif
+    }
+
+    bool phoneLinkInput(int fd, pid_t controller) {
+        auto owner = peer(fd);
+        SProc helper, worker;
+        return controller > 0 && owner.pid > 0 && readProc(owner.pid, helper) && readProc(helper.ppid, worker) && worker.ppid == controller &&
+            exeIs(helper.ppid, "/usr/libexec/enzimos-phone-link/phone-link-webrtc-server") && unchanged(owner, helper);
+    }
+
+    unsigned long long phoneLinkSession() {
+        if (!g_pSessionLockManager || g_pSessionLockManager->isSessionLocked() || g_pSessionLockManager->forcesOpaqueLock() ||
+            g_pSessionLockManager->sleepCoverGeneration() || !pidfdAlive(shellHandle.get()))
+            return 0;
+        return shellStart;
+    }
+#endif
 
     static bool settingsSignOutAllowed(const SPeer& owner) {
         SProc proc;
@@ -1536,8 +1573,35 @@ bool enzuiAllowsRecorder(const wl_client* client, bool known) {
         EnzuiAdmission::pidfdAlive(OWNER.handle.get());
 }
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+// The service starts the media worker, which runs the portal helper and its private backend.
+static bool phoneLinkPortal(const wl_client* client) {
+    using namespace EnzuiAdmission;
+    auto  owner = peer(wl_client_get_fd(const_cast<wl_client*>(client)));
+    SProc proc, helper, worker;
+    return owner.pid > 0 && readProc(owner.pid, proc) && exeIs(owner.pid, "/usr/lib/xdg-desktop-portal-hyprland") && !injected(owner.pid) &&
+        readProc(proc.ppid, helper) && readProc(helper.ppid, worker) && exeIs(helper.ppid, "/usr/libexec/enzimos-phone-link/phone-link-webrtc-server") &&
+        Enzremote::desktop->captureParent(worker.ppid) && unchanged(owner, proc);
+}
+
+bool enzuiNeedsLoan(const wl_client* client) {
+    return EnzuiAdmission::enforcing() && !(EnzuiAdmission::decide(client) & EnzuiAdmission::KIND_CAPTURE);
+}
+#endif
+
 bool enzuiAllowsGlobal(const wl_client* client, const wl_global* global) {
     const auto* INTERFACE = wl_global_get_interface(global);
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (Enzremote::desktop && INTERFACE && std::string_view(INTERFACE->name) == "zwlr_screencopy_manager_v1" && phoneLinkPortal(client))
+        return true;
+    if (Enzremote::desktop && INTERFACE && std::string_view(INTERFACE->name) == "hyprland_toplevel_export_manager_v1" && !enzuiLockBlocks(client)) {
+        auto                  owner = EnzuiAdmission::peer(wl_client_get_fd(const_cast<wl_client*>(client)));
+        EnzuiAdmission::SProc proc;
+        if (owner.pid > 0 && EnzuiAdmission::readProc(owner.pid, proc) && Enzremote::desktop->snapshotParent(proc.ppid) &&
+            EnzuiAdmission::exeIs(owner.pid, "/usr/lib/enzimos-desktop/bin/window-snapshot") && !EnzuiAdmission::injected(owner.pid) && EnzuiAdmission::unchanged(owner, proc))
+            return true;
+    }
+#endif
     if (INTERFACE == &enzui_recorder_v1_interface)
         return enzuiAllowsRecorder(client, false);
     if (INTERFACE == &enzui_recorder_consent_v1_interface)

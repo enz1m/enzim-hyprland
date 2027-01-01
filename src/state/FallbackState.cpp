@@ -25,10 +25,7 @@ CFallbackStateKeeper::~CFallbackStateKeeper() = default;
 
 void CFallbackStateKeeper::initSignals() {
     m_listeners.monitorRemoved = Event::bus()->m_events.monitor.removed.listen([this](PHLMONITOR removed) {
-        if (State::monitorState()->monitors().size() > 1)
-            return;
-
-        if (!State::monitorState()->monitors().empty() && State::monitorState()->monitors().front() != removed)
+        if (std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return monitor != removed && !monitor->isLoanOutput(); }))
             return;
 
         if (removed == m_fallbackOutput)
@@ -57,7 +54,7 @@ void CFallbackStateKeeper::initSignals() {
         if (!m_fallbackActive)
             return;
 
-        if (added == m_fallbackOutput)
+        if (added == m_fallbackOutput || added->isLoanOutput())
             return;
 
         LOG(Log::DEBUG, "[FallbackStateKeeper] Monitor {} added, leaving fallback", added->m_name);

@@ -1,4 +1,8 @@
 #include "Screencopy.hpp"
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+bool enzuiNeedsLoan(const wl_client* client);
+#endif
 #include "../managers/screenshare/ScreenshareManager.hpp"
 #include "core/Output.hpp"
 #include "../render/Renderer.hpp"
@@ -22,6 +26,12 @@ CScreencopyClient::CScreencopyClient(SP<CZwlrScreencopyManagerV1> resource_) : m
                                               int32_t h) { captureOutput(frame, overlayCursor, output, {x, y, w, h}); });
 
     m_savedClient = m_resource->client();
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (Enzremote::desktop && enzuiNeedsLoan(m_savedClient)) {
+        m_loanOnly   = true;
+        m_loanOutput = Enzremote::desktop->captureOutput();
+    }
+#endif
 }
 
 void CScreencopyClient::captureOutput(uint32_t frame, int32_t overlayCursor_, wl_resource* output, CBox box) {
@@ -33,6 +43,12 @@ void CScreencopyClient::captureOutput(uint32_t frame, int32_t overlayCursor_, wl
     }
 
     const auto PMONITOR = PMONITORRES->m_monitor.lock();
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (m_loanOnly && (!Enzremote::desktop || m_loanOutput.lock() != PMONITOR || Enzremote::desktop->captureOutput() != PMONITOR)) {
+        m_resource->error(-1, "Phone Link output unavailable");
+        return;
+    }
+#endif
     auto       session  = box.w == 0 && box.h == 0 ? Screenshare::mgr()->getManagedSession(m_resource->client(), PMONITOR) :
                                                      Screenshare::mgr()->getManagedSession(m_resource->client(), PMONITOR, box);
 
@@ -46,6 +62,10 @@ void CScreencopyClient::captureOutput(uint32_t frame, int32_t overlayCursor_, wl
         return;
     }
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (FRAME->m_frame)
+        FRAME->m_frame->m_loanOnly = m_loanOnly;
+#endif
     FRAME->m_client = m_self;
     FRAME->m_self   = FRAME;
 }
@@ -129,7 +149,8 @@ void CScreencopyFrame::shareFrame(CZwlrScreencopyFrameV1* pFrame, wl_resource* b
 
     const auto& PBUFFER = PBUFFERRES->m_buffer.lock();
 
-    if (!withDamage)
+    // The portal can discard the initial buffer while negotiating the stream.
+    if (!withDamage || (m_client && m_client->m_loanOnly && m_client->m_startupFrames))
         g_pHyprRenderer->damageMonitor(m_session->monitor());
 
     auto error = m_frame->share(PBUFFER, {}, [this, withDamage, self = m_self](eScreenshareResult result) {
@@ -137,6 +158,8 @@ void CScreencopyFrame::shareFrame(CZwlrScreencopyFrameV1* pFrame, wl_resource* b
             return;
         switch (result) {
             case RESULT_COPIED: {
+                if (m_client && m_client->m_loanOnly && m_client->m_startupFrames)
+                    --m_client->m_startupFrames;
                 m_resource->sendFlags(sc<zwlrScreencopyFrameV1Flags>(0));
                 if (withDamage)
                     m_frame->damage().forEachRect([&](const auto& rect) { m_resource->sendDamage(rect.x1, rect.y1, rect.x2 - rect.x1, rect.y2 - rect.y1); });

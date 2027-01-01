@@ -1,3 +1,6 @@
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#endif
 #include "SeatManager.hpp"
 #include "ClipboardPersistence.hpp"
 #include "MiddleClickPaste.hpp"
@@ -298,6 +301,10 @@ void CSeatManager::updateActiveKeyboardData() {
 }
 
 static bool allowsSeatInput(const SP<CWLSurfaceResource>& surface) {
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (Enzremote::desktop && Enzremote::desktop->blocksLocalSurface(surface))
+        return false;
+#endif
     return !g_pSessionLockManager || g_pSessionLockManager->allowsInput(surface);
 }
 

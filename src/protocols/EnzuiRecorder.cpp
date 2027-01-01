@@ -43,6 +43,13 @@ static bool isPrivate(PHLWINDOW window) {
     return asksForSecrets(ID) || (enzuiShellAppId(ID) && !openShellId(ID));
 }
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+bool enzuiCanLend(PHLWINDOW window) {
+    const auto& id = window->metadata().appID();
+    return !id.empty() && id != "dev.enzim.Passwords" && id != ENZUI_RECORDER_CONTROLS && !enzuiShellAppId(id) && !isPrivate(window);
+}
+#endif
+
 static bool secretInUse() {
     if (g_pSessionLockManager->isSessionLocked() || g_pSessionLockManager->forcesOpaqueLock())
         return true;

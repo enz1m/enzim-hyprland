@@ -1,4 +1,8 @@
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#include "protocols/core/Seat.hpp"
+#endif
 #include "Compositor.hpp"
 #include "helpers/MiscFunctions.hpp"
 #include "render/decorations/DecorationPositioner.hpp"
@@ -273,6 +277,10 @@ bool enzuiAllowsGlobal(const wl_client* client, const wl_global* global);
 void enzuiRegisterAdmissionCommand();
 
 static bool filterGlobals(const wl_client* client, const wl_global* global, void* data) {
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (Enzremote::desktop && wl_global_get_interface(global) == &wl_seat_interface && PROTO::seat && global != PROTO::seat->getGlobal())
+        return Enzremote::desktop->seatClient(client, global);
+#endif
     // The recorder is a sandboxed app, but the only one that may see its interface.
     if (!PROTO::securityContext->isClientSandboxed(client) || wl_global_get_interface(global) == &enzui_recorder_v1_interface)
         return enzuiAllowsGlobal(client, global);
@@ -625,6 +633,9 @@ void CCompositor::cleanup() {
 
     g_pXWayland.reset();
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    Enzremote::desktop.reset();
+#endif
     wl_display_destroy_clients(g_pCompositor->m_wlDisplay);
 
     State::monitorState()->finish();
@@ -761,6 +772,10 @@ void CCompositor::initManagers(eManagersInitStage stage) {
 
             LOG(Log::DEBUG, "Creating the EISInputManager!");
             g_pEISInputManager = makeUnique<CEISInputManager>();
+#ifdef ENZREMOTE_SHARED_DESKTOP
+            if (const auto enabled = getenv("ENZREMOTE_SHARED_DESKTOP"); enabled && std::string_view(enabled) == "1")
+                Enzremote::desktop = std::make_unique<Enzremote::CRemoteDesktop>();
+#endif
 
             LOG(Log::DEBUG, "Creating the XWaylandManager!");
             g_pXWaylandManager = makeUnique<CHyprXWaylandManager>();

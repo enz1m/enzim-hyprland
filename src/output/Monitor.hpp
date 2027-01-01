@@ -321,6 +321,7 @@ namespace Monitor {
         virtual CBox                        logicalBoxMinusReserved() const override;
         virtual Vector2D                    middle() const override;
         virtual void                        moveTo(const Vector2D& pos) override;
+        bool                                isLoanOutput() const;
         virtual bool                        enabled() const override;
         virtual bool                        hasOutput() const override;
         virtual SP<Aquamarine::IOutput>     output() const override;

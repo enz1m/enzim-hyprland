@@ -25,6 +25,10 @@ class CScreencopyClient {
     SP<CZwlrScreencopyManagerV1> m_resource;
     WP<CScreencopyClient>        m_self;
 
+    friend class CScreencopyFrame;
+    bool                         m_loanOnly = false;
+    unsigned                     m_startupFrames = 3;
+    PHLMONITORREF                m_loanOutput;
     wl_client*                   m_savedClient = nullptr;
 
     void                         captureOutput(uint32_t frame, int32_t overlayCursor, wl_resource* output, CBox box);

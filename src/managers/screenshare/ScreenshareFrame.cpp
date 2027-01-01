@@ -1,4 +1,7 @@
 #include "ScreenshareManager.hpp"
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#endif
 #include "../../pointer/PointerManager.hpp"
 #include "../SeatManager.hpp"
 #include "../permissions/DynamicPermissionManager.hpp"
@@ -159,6 +162,14 @@ void CScreenshareFrame::copy() {
     if (done() || m_copyInFlight)
         return;
 
+#ifdef ENZREMOTE_SHARED_DESKTOP
+    if (m_loanOnly && (!Enzremote::desktop || !m_session->monitor() || Enzremote::desktop->captureOutput() != m_session->monitor())) {
+        m_failed = true;
+        m_submission.release();
+        m_callback(RESULT_NOT_COPIED);
+        return;
+    }
+#endif
     // tell client to send presented timestamp
     // TODO: is this right? this is right after we commit to aq, not when page flip happens..
     m_callback(RESULT_TIMESTAMP);

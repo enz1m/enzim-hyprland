@@ -1,3 +1,6 @@
+#ifdef ENZREMOTE_SHARED_DESKTOP
+#include "RemoteDesktop.hpp"
+#endif
 #include "XDGShell.hpp"
 #include "XDGDialog.hpp"
 #include "XDGDecoration.hpp"
@@ -88,6 +91,10 @@ CXDGPopupResource::CXDGPopupResource(SP<CXdgPopup> resource_, SP<CXDGSurfaceReso
     });
 
     m_resource->setGrab([this](CXdgPopup* r, wl_resource* seat, uint32_t serial) {
+#ifdef ENZREMOTE_SHARED_DESKTOP
+        if (Enzremote::desktop && Enzremote::desktop->popupGrab(seat, m_self.lock()))
+            return;
+#endif
         LOG(Log::DEBUG, "xdg_popup {:x} requests grab", (uintptr_t)this);
         PROTO::xdgShell->addOrStartGrab(m_self.lock());
     });
@@ -129,6 +136,10 @@ void CXDGPopupResource::applyPositioning(const CBox& box, const Vector2D& t1coor
 
     if UNLIKELY (m_lastRepositionToken)
         repositioned();
+}
+
+Vector2D CXDGPopupResource::inputOffset() {
+    return m_geometry.pos() + accumulateParentOffset();
 }
 
 Vector2D CXDGPopupResource::accumulateParentOffset() const {
