@@ -14,6 +14,7 @@
 using namespace Hyprutils::Utils;
 
 static constexpr const char* TEST_MIRROR_SOURCE = "HYPRTEST-MIRROR-SOURCE";
+static constexpr const char* TEST_MIRROR_SECOND = "HYPRTEST-MIRROR-SECOND";
 static constexpr const char* TEST_MIRROR_TARGET = "HYPRTEST-MIRROR-TARGET";
 
 static std::string           monitorBlock(const std::string& response, const std::string& name) {
@@ -77,9 +78,12 @@ static void removeMirrorTestOutputs() {
         waitForMonitor(TEST_MIRROR_SOURCE, true, false);
     }
 
-    if (!monitorBlock(TEST_MIRROR_SOURCE, false).empty()) {
-        getFromSocket(std::format("/output remove {}", TEST_MIRROR_SOURCE));
-        waitForMonitor(TEST_MIRROR_SOURCE, false);
+    for (const auto& source : {TEST_MIRROR_SOURCE, TEST_MIRROR_SECOND}) {
+        if (monitorBlock(source, false).empty())
+            continue;
+
+        getFromSocket(std::format("/output remove {}", source));
+        waitForMonitor(source, false);
     }
 
     getFromSocket("/reload");
@@ -89,14 +93,18 @@ TEST_CASE(monitorMirrorAppliedWhenTargetAppears) {
     removeMirrorTestOutputs();
     CScopeGuard guard = {[]() { removeMirrorTestOutputs(); }};
 
-    OK(getFromSocket(std::format("/eval hl.monitor({{ output = '{}', mode = '1920x1080@60', position = 'auto-right', scale = '1', mirror = '{}' }}); "
-                                 "hl.monitor({{ output = '{}', mode = '1920x1080@60', position = 'auto-right', scale = '1' }})",
-                                 TEST_MIRROR_SOURCE, TEST_MIRROR_TARGET, TEST_MIRROR_TARGET)));
+    OK(getFromSocket(std::format("/eval hl.monitor({{ output = '{0}', mode = '1920x1080@60', position = 'auto-right', scale = '1', mirror = '{2}' }}); "
+                                 "hl.monitor({{ output = '{1}', mode = '1920x1080@60', position = 'auto-right', scale = '1', mirror = '{2}' }}); "
+                                 "hl.monitor({{ output = '{2}', mode = '1920x1080@60', position = 'auto-right', scale = '1' }})",
+                                 TEST_MIRROR_SOURCE, TEST_MIRROR_SECOND, TEST_MIRROR_TARGET)));
 
     OK(getFromSocket(std::format("/output create headless {}", TEST_MIRROR_SOURCE)));
     ASSERT(waitForMonitor(TEST_MIRROR_SOURCE, true), true);
     EXPECT_CONTAINS(monitorBlock(TEST_MIRROR_SOURCE), "mirrorOf: none");
     EXPECT(monitorBlock(TEST_MIRROR_SOURCE, false).empty(), false);
+
+    OK(getFromSocket(std::format("/output create headless {}", TEST_MIRROR_SECOND)));
+    ASSERT(waitForMonitor(TEST_MIRROR_SECOND, true), true);
 
     OK(getFromSocket(std::format("/output create headless {}", TEST_MIRROR_TARGET)));
     ASSERT(waitForMonitor(TEST_MIRROR_TARGET, true), true);
@@ -104,14 +112,17 @@ TEST_CASE(monitorMirrorAppliedWhenTargetAppears) {
     const auto TARGET_ID = monitorID(TEST_MIRROR_TARGET);
     ASSERT(TARGET_ID.has_value(), true);
     ASSERT(waitForMirror(TEST_MIRROR_SOURCE, *TARGET_ID), true);
+    ASSERT(waitForMirror(TEST_MIRROR_SECOND, *TARGET_ID), true);
     EXPECT(monitorBlock(TEST_MIRROR_SOURCE, false).empty(), true);
     EXPECT(monitorBlock(TEST_MIRROR_TARGET, false).empty(), false);
     ASSERT_CONTAINS(getFromSocket("/version"), "Hyprland");
 
     OK(getFromSocket(std::format("/output remove {}", TEST_MIRROR_TARGET)));
     ASSERT(waitForMonitor(TEST_MIRROR_TARGET, false), true);
-    ASSERT(waitForMonitor(TEST_MIRROR_SOURCE, true, false), true);
-    EXPECT_CONTAINS(monitorBlock(TEST_MIRROR_SOURCE), "mirrorOf: none");
+    for (const auto& source : {TEST_MIRROR_SOURCE, TEST_MIRROR_SECOND}) {
+        ASSERT(waitForMonitor(source, true, false), true);
+        EXPECT_CONTAINS(monitorBlock(source), "mirrorOf: none");
+    }
 
     OK(getFromSocket(std::format("/output create headless {}", TEST_MIRROR_TARGET)));
     ASSERT(waitForMonitor(TEST_MIRROR_TARGET, true), true);

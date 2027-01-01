@@ -454,8 +454,11 @@ void CMonitor::onDisconnect(bool destroy) {
     }
 
     if (!m_mirrors.empty()) {
-        for (auto const& m : m_mirrors) {
-            m->setMirror("");
+        // setMirror removes the clone from m_mirrors
+        const auto MIRRORS = m_mirrors;
+        for (auto const& m : MIRRORS) {
+            if (const auto MIRROR = m.lock())
+                MIRROR->setMirror("");
         }
 
         Config::monitorRuleMgr()->scheduleReload();
