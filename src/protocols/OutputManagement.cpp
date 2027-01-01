@@ -326,7 +326,7 @@ COutputConfiguration::COutputConfiguration(SP<CZwlrOutputConfigurationV1> resour
         const auto SUCCESS = applyTestConfiguration(false);
 
         if (SUCCESS)
-            PROTO::outputManagement->m_pendingConfigurationSuccessEvents.emplace_back(m_self);
+            PROTO::outputManagement->m_pendingConfigurations.emplace_back(m_self);
         else
             m_resource->sendFailed();
 
@@ -336,6 +336,11 @@ COutputConfiguration::COutputConfiguration(SP<CZwlrOutputConfigurationV1> resour
 
 bool COutputConfiguration::good() {
     return m_resource->resource();
+}
+
+bool COutputConfiguration::failed() const {
+    const auto FAILED = [](const PHLMONITORREF& monitor) { return monitor && monitor->m_modesetFailed; };
+    return std::ranges::any_of(m_disabledHeads, FAILED) || std::ranges::any_of(m_heads, [&FAILED](const auto& head) { return head && FAILED(head->m_monitor); });
 }
 
 bool COutputConfiguration::applyTestConfiguration(bool test) {
@@ -417,7 +422,7 @@ bool COutputConfiguration::applyTestConfiguration(bool test) {
         m_owner->m_monitorStates[PMONITOR->m_name] = newState;
     }
 
-    // The success event is sent once the rules are applied.
+    // The result is sent once the rules are applied.
     Config::monitorRuleMgr()->reloadSoon();
     LOG(Log::DEBUG, "Saved configuration");
 
@@ -574,7 +579,7 @@ bool COutputConfigurationHead::good() {
 COutputManagementProtocol::COutputManagementProtocol(const wl_interface* iface, const int& ver, const std::string& name) : IWaylandProtocol(iface, ver, name) {
     static auto P = Config::monitorRuleMgr()->m_events.stateReloaded.listen([this] {
         updateAllOutputs();
-        sendPendingSuccessEvents();
+        sendPendingResults();
     });
 }
 
@@ -647,18 +652,21 @@ SP<SWlrManagerSavedOutputState> COutputManagementProtocol::getOutputStateFor(PHL
     return nullptr;
 }
 
-void COutputManagementProtocol::sendPendingSuccessEvents() {
-    if (m_pendingConfigurationSuccessEvents.empty())
+void COutputManagementProtocol::sendPendingResults() {
+    if (m_pendingConfigurations.empty())
         return;
 
-    LOG(Log::DEBUG, "Sending {} pending configuration success events", m_pendingConfigurationSuccessEvents.size());
+    LOG(Log::DEBUG, "Sending {} pending configuration results", m_pendingConfigurations.size());
 
-    for (auto const& config : m_pendingConfigurationSuccessEvents) {
+    for (auto const& config : m_pendingConfigurations) {
         if (!config)
             continue;
 
-        config->m_resource->sendSucceeded();
+        if (config->failed())
+            config->m_resource->sendFailed();
+        else
+            config->m_resource->sendSucceeded();
     }
 
-    m_pendingConfigurationSuccessEvents.clear();
+    m_pendingConfigurations.clear();
 }

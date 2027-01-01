@@ -172,14 +172,14 @@ void CMonitorRuleManager::ensureMonitorStatus() {
 
         auto cmp = rule.compare(m->m_activeMonitorRule);
 
-        if (!mustApplySoft && cmp == COMPARISON_FULL_MATCH)
+        if (!mustApplySoft && cmp == COMPARISON_FULL_MATCH && !m->m_modesetFailed)
             continue;
 
         m->m_splash = nullptr;
 
         monsForRefresh.emplace_back(m);
 
-        if (cmp != COMPARISON_NO_MATCH) {
+        if (cmp != COMPARISON_NO_MATCH && !m->m_modesetFailed) {
             m->applyMonitorRuleSoft(Config::CMonitorRule{rule});
             continue;
         }

@@ -141,6 +141,7 @@ namespace Monitor {
         bool                        m_isBeingLeased = false;
 
         Config::CMonitorRule        m_activeMonitorRule;
+        bool                        m_modesetFailed = false; // the output did not take m_activeMonitorRule
 
         SP<Render::ITexture>        m_splash;
         SP<Render::ITexture>        m_background;

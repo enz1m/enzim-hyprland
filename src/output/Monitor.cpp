@@ -356,7 +356,9 @@ void CMonitor::onConnect(bool noRule) {
         applyMonitorRule(std::move(cpy));
     }
 
-    if (!m_state.commit())
+    const bool COMMITTED = m_state.commit();
+    m_modesetFailed      = !COMMITTED || !m_currentMode;
+    if (!COMMITTED)
         LOG(Log::WARN, "state.commit() failed in CMonitor::onCommit");
 
     m_damage.setSize(m_transformedSize);
@@ -757,7 +759,8 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
 
         m_activeMonitorRule = std::move(pMonitorRule);
 
-        if (!m_state.commit())
+        m_modesetFailed = !m_state.commit();
+        if (m_modesetFailed)
             LOG(Log::WARN, "state.commit() failed in CMonitor::applyMonitorRule");
 
         m_events.modeChanged.emit();
@@ -988,6 +991,7 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
     if (!success) {
         m_activeMonitorRule = std::move(pMonitorRule);
         LOG(Log::ERR, "Monitor {} has NO FALLBACK MODES, and an INVALID one was requested: {:X0}@{:.2f}Hz", m_name, RULE->m_resolution, RULE->m_refreshRate);
+        m_modesetFailed = true;
         scheduleModeRetry();
         return true;
     }
@@ -1078,7 +1082,8 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
 
     m_output->scheduleFrame();
 
-    if (!m_state.commit())
+    m_modesetFailed = !m_state.commit();
+    if (m_modesetFailed)
         LOG(Log::ERR, "Couldn't commit output named {}", m_name);
 
     Vector2D xfmd     = m_transform % 2 == 1 ? Vector2D{m_pixelSize.y, m_pixelSize.x} : m_pixelSize;

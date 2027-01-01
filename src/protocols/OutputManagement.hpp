@@ -134,6 +134,7 @@ class COutputConfiguration {
     COutputConfiguration(SP<CZwlrOutputConfigurationV1> resource_, SP<COutputManager> owner_);
 
     bool good();
+    bool failed() const;
 
   private:
     SP<CZwlrOutputConfigurationV1>            m_resource;
@@ -157,7 +158,7 @@ class COutputManagementProtocol : public IWaylandProtocol {
     // doesn't have to return one
     SP<SWlrManagerSavedOutputState> getOutputStateFor(PHLMONITOR pMonitor);
 
-    void                            sendPendingSuccessEvents();
+    void                            sendPendingResults();
 
   private:
     void destroyResource(COutputManager* resource);
@@ -174,7 +175,7 @@ class COutputManagementProtocol : public IWaylandProtocol {
     std::vector<SP<COutputMode>>              m_modes;
     std::vector<SP<COutputConfiguration>>     m_configurations;
     std::vector<SP<COutputConfigurationHead>> m_configurationHeads;
-    std::vector<WP<COutputConfiguration>>     m_pendingConfigurationSuccessEvents;
+    std::vector<WP<COutputConfiguration>>     m_pendingConfigurations;
 
     SP<COutputHead>                           headFromResource(wl_resource* r);
     SP<COutputMode>                           modeFromResource(wl_resource* r);
